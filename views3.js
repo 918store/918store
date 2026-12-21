@@ -1,0 +1,91 @@
+'use strict';
+function ensureShape(d){
+  const e=emptyDb();for(const k of Object.keys(e))if(d[k]==null)d[k]=e[k];
+  d.settings={...e.settings,...d.settings};for(const k of ['employees','cashiers','accounts','paidWith'])if(!Array.isArray(d.settings[k]))d.settings[k]=e.settings[k];
+  if(!d.archive)d.archive=e.archive;for(const k of Object.keys(e.archive))if(d.archive[k]==null)d.archive[k]=e.archive[k];
+  return d;
+}
+/* ===== settings ===== */
+const lines=t=>[...new Set(String(t).split('\n').map(x=>x.trim()).filter(Boolean))];
+VIEWS.settings=()=>{
+  const g=CFG.gh||{},s=bs();
+  return `<div class="pagehead"><div><h1>Settings</h1><div class="sub">Sync, names and accounts, backups.</div></div></div>
+  <div class="card"><div class="hd"><h2>Sync across your devices (GitHub)</h2><span class="chip sync ${SYNC.state}" style="background:var(--brand-soft);color:var(--ink)"><span>${esc(SYNC.msg)}</span></span></div>
+    <p class="small mute">Your data is saved in a <b>private</b> GitHub repository and copied to each device you sign in on, so the phone, iPad and laptop always match. It also works offline and syncs when you are back online. Every save is a GitHub commit, so you get a full history and can roll back.</p>
+    <div class="frow"><div class="f"><label>GitHub username</label><input type="text" id="gh_owner" value="${esc(g.owner||'')}" autocapitalize="none" autocomplete="off"></div><div class="f"><label>Data repository name</label><input type="text" id="gh_repo" value="${esc(g.repo||'')}" autocapitalize="none" autocomplete="off" placeholder="918-freeman-data"></div></div>
+    <div class="frow"><div class="f"><label>Branch</label><input type="text" id="gh_branch" value="${esc(g.branch||'main')}" autocapitalize="none"></div><div class="f"><label>Access token</label><input type="password" id="gh_token" value="${esc(g.token||'')}" autocomplete="off" placeholder="github_pat_…"></div></div>
+    <div class="actions" style="justify-content:flex-start"><button class="btn pri" data-act="saveGh">${ghReady()?'Save & sync now':'Connect'}</button>${ghReady()?'<button class="btn" data-act="syncnow">Sync now</button><button class="btn danger" data-act="disconnect">Disconnect this device</button>':''}</div>
+    ${CFG.lastSync?`<div class="small mute" style="margin-top:8px">Last successful sync: ${new Date(CFG.lastSync).toLocaleString()}</div>`:''}
+    <details style="margin-top:10px"><summary>How do I get a token?</summary><ol class="small"><li>On GitHub: your profile picture → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li><li>Repository access: <b>Only select repositories</b> → pick your private data repo only.</li><li>Permissions → Repository permissions → <b>Contents: Read and write</b>. Nothing else.</li><li>Set the longest expiry offered, generate, and paste it here. Do this once on each device.</li></ol></details></div>
+  <div class="card"><h2>Names & accounts</h2><p class="small mute">One per line. These fill the drop-downs. Removing a name here does not delete past entries.</p>
+    <div class="grid g3"><div class="f"><label>Payroll employees</label><textarea id="l_emp" style="min-height:200px">${esc(s.employees.join('\n'))}</textarea></div><div class="f"><label>Cashiers</label><textarea id="l_cash" style="min-height:200px">${esc(s.cashiers.join('\n'))}</textarea></div><div class="f"><label>Expense accounts</label><textarea id="l_acct" style="min-height:200px">${esc(s.accounts.join('\n'))}</textarea></div></div>
+    <div class="frow"><div class="f"><label>Card charge rate (%)</label><input type="text" inputmode="decimal" id="o_rate" value="${+(s.cardRate*100).toFixed(3)}"></div><div class="f"><label>Lottery column names</label><div class="frow"><input type="text" id="o_l1" value="${esc(s.lotteryLabels[0])}"><input type="text" id="o_l2" value="${esc(s.lotteryLabels[1])}"></div></div></div>
+    <div class="actions"><button class="btn pri" data-act="saveLists">Save names & options</button></div></div>
+  <div class="card"><h2>Backup</h2><p class="small mute">Download a copy of everything on this device, or load a backup/starter file.</p><div class="actions" style="justify-content:flex-start"><button class="btn" data-act="exportData">Download backup</button><button class="btn" data-act="importData">Load a data file…</button><button class="btn" data-act="loadarch">Load original-sheets file…</button></div></div>
+  <div class="card"><h2>This device</h2><div class="small mute">${DB.sales.length} sales rows · ${DB.expenses.length} expenses · ${DB.shifts.length} shifts · ${DB.lottery.length} lottery days · ${DB.bank.length} deposits</div><div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn danger" data-act="resetDevice">Clear this device and re-download from GitHub</button></div></div>`;
+};
+ACT.saveGh=async()=>{
+  const g={owner:$('#gh_owner').value.trim(),repo:$('#gh_repo').value.trim(),branch:$('#gh_branch').value.trim()||'main',token:$('#gh_token').value.trim()};
+  if(!g.owner||!g.repo||!g.token){toast('Fill in username, repository and token','err');return}
+  CFG.gh=g;saveCfg();setSync('busy','Checking…');
+  try{
+    const rf=await ghGetFile(DATA_PATH);
+    if(!rf){const ok=DB.sales.length>0;toast(ok?'Connected. Uploading your data…':'Connected, but data.json is not in the repo yet','ok')}
+    await syncNow(true);render();
+  }catch(e){setSync('err',e.status===401?'Token rejected':e.status===404?'Repo not found':'Could not connect');toast(e.status===401?'GitHub rejected the token. Check it and its expiry.':e.status===404?'Repo or branch not found. Check the username, repo name and that the token can access it.':'Could not reach GitHub: '+e.message,'err')}
+};
+ACT.syncnow=()=>syncNow(true);
+ACT.disconnect=()=>confirmBox('Disconnect this device from GitHub? Data stays on this device.',()=>{delete CFG.gh;saveCfg();setSync('off','Saved on this device');render()},'Disconnect');
+ACT.saveLists=()=>{
+  const rate=num($('#o_rate').value);
+  setSettings(s=>{s.employees=lines($('#l_emp').value);s.cashiers=lines($('#l_cash').value);s.accounts=lines($('#l_acct').value);if(isNum(rate)&&rate>=0&&rate<100)s.cardRate=rate/100;s.lotteryLabels=[$('#o_l1').value.trim()||'Lottery A',$('#o_l2').value.trim()||'Lottery B']});
+  toast('Saved');render();
+};
+ACT.exportData=()=>{fileDownload(`918-freeman-backup-${todayISO()}.json`,JSON.stringify(DB));toast('Backup downloaded')};
+ACT.importData=()=>pickFile('.json,application/json',txt=>{
+  let j;try{j=JSON.parse(txt);if(!j.sales||!j.settings)throw 0}catch(e){toast('That is not a store data file','err');return}
+  openModal(`<h2>Load this file?</h2><p class="small">${j.sales.length} sales rows, ${(j.expenses||[]).length} expenses, ${(j.shifts||[]).length} shifts.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn" data-x="m">Merge with current data</button><button class="btn danger" data-x="r">Replace current data</button></div>`,s=>{
+    s.querySelector('[data-x=c]').onclick=closeModal;
+    s.querySelector('[data-x=m]').onclick=()=>{DB=mergeDb(DB,ensureShape(j));closeModal();touched();toast('Merged');render()};
+    s.querySelector('[data-x=r]').onclick=()=>{DB=ensureShape(j);closeModal();touched();toast('Loaded');render()};
+  });
+});
+ACT.resetDevice=()=>confirmBox('Remove all data from this device? Anything not yet synced will be lost.',async()=>{await kv.set('db',null);await kv.set('archive',null);DB=null;location.reload()},'Clear');
+
+/* ===== first run ===== */
+function welcome(){
+  document.body.innerHTML=`<div class="welcome"><div class="card"><div class="hd"><h1>918 Freeman</h1></div><p class="sub">Store manager. Let’s set this device up.</p>
+  <h3 style="margin:14px 0 6px">1 · Connect your GitHub data repo</h3><p class="small mute">Private repo that holds <span class="kbd">data.json</span>. Skip this to use only this device.</p>
+  <div class="frow"><div class="f"><label>GitHub username</label><input type="text" id="gh_owner" autocapitalize="none" autocomplete="off"></div><div class="f"><label>Repository</label><input type="text" id="gh_repo" autocapitalize="none" placeholder="918-freeman-data" autocomplete="off"></div></div>
+  <div class="frow"><div class="f"><label>Branch</label><input type="text" id="gh_branch" value="main" autocapitalize="none"></div><div class="f"><label>Access token</label><input type="password" id="gh_token" autocomplete="off" placeholder="github_pat_…"></div></div>
+  <h3 style="margin:10px 0 6px">2 · Starter data (first time only)</h3><p class="small mute">If the repo has no <span class="kbd">data.json</span> yet, choose the <span class="kbd">data.json</span> file that came with this app.</p>
+  <div class="actions" style="justify-content:flex-start"><button class="btn" id="w_file">Choose data.json…</button><span id="w_fn" class="small mute"></span></div>
+  <div class="actions"><button class="btn pri" id="w_go">Continue</button></div><div id="w_msg" class="small neg" style="margin-top:8px"></div></div></div>`;
+  let starter=null;
+  $('#w_file').onclick=()=>pickFile('.json,application/json',(t,f)=>{try{const j=JSON.parse(t);if(!j.sales)throw 0;starter=j;$('#w_fn').textContent=f.name+' · '+j.sales.length+' sales rows'}catch(e){$('#w_msg').textContent='That file is not store data.'}});
+  $('#w_go').onclick=async()=>{
+    const msg=$('#w_msg');msg.textContent='';
+    const g={owner:$('#gh_owner').value.trim(),repo:$('#gh_repo').value.trim(),branch:$('#gh_branch').value.trim()||'main',token:$('#gh_token').value.trim()};
+    const useGh=g.owner||g.repo||g.token;
+    let data=null;
+    if(useGh){
+      if(!g.owner||!g.repo||!g.token){msg.textContent='Fill in all four GitHub fields, or leave them all empty.';return}
+      CFG.gh=g;saveCfg();$('#w_go').disabled=true;$('#w_go').textContent='Connecting…';
+      try{const rf=await ghGetFile(DATA_PATH);if(rf)data=ensureShape(JSON.parse(rf.text))}
+      catch(e){delete CFG.gh;saveCfg();$('#w_go').disabled=false;$('#w_go').textContent='Continue';msg.textContent=e.status===401?'GitHub rejected the token.':e.status===404?'Repo or branch not found (check spelling and token access).':'Could not reach GitHub: '+e.message;return}
+    }
+    if(!data){if(starter)data=ensureShape(starter);else if(!useGh){msg.textContent='Choose the starter data file, or connect a repo that already has data.json.';return}else{msg.textContent='That repo has no data.json yet. Choose the starter data.json file above and press Continue.';$('#w_go').disabled=false;$('#w_go').textContent='Continue';return}}
+    DB=data;CFG.dirty=!!starter&&!ghReady()?false:true;saveCfg();await kv.set('db',DB);start();
+  };
+}
+function start(){shell();if(!location.hash)location.hash='#/today';render();setSync(ghReady()?'dirty':'off',ghReady()?'Connecting…':'Saved on this device');if(ghReady())syncNow()}
+async function boot(){
+  loadCfg();
+  try{DB=await kv.get('db')}catch(e){DB=null}
+  if(!DB){welcome();return}
+  ensureShape(DB);start();
+  window.addEventListener('online',()=>syncNow());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ghReady())syncNow()});
+  setInterval(()=>{if(!document.hidden&&ghReady()&&!document.querySelector('.modal.open'))syncNow()},90000);
+}
+document.addEventListener('DOMContentLoaded',()=>{boot();if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})});

@@ -5,11 +5,25 @@ function ensureShape(d){
   if(!d.archive)d.archive=e.archive;for(const k of Object.keys(e.archive))if(d.archive[k]==null)d.archive[k]=e.archive[k];
   return d;
 }
+/* ===== appearance ===== */
+const THEMES=[
+  ['auto','Auto','Matches your device',['#f4f6f8','#fff','#0f6b5c','#121715','#1a211f','#3fb59f']],
+  ['light','Light','White and teal',['#f4f6f8','#fff','#0f6b5c','#e1e6ea','#17202a']],
+  ['green','Dark green','Dark with teal',['#121715','#1a211f','#3fb59f','#2b3531','#e9eeea']],
+  ['blue','Dark blue','Dark navy with blue',['#0c1322','#141d31','#5b9dff','#26344f','#e6ecf8']]];
+function applyTheme(){
+  const t=CFG.theme||'auto',r=document.documentElement;
+  if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=getComputedStyle(r).getPropertyValue('--nav').trim()||'#17342e';
+}
+ACT.theme=d=>{CFG.theme=d.t;saveCfg();applyTheme();render()};
+const themeCard=()=>`<div class="card"><h2>Appearance</h2><p class="small mute">Pick a color scheme. It applies to this device only, so your phone, iPad and laptop can each look different.</p><div class="themes">${THEMES.map(([k,l,s,cols])=>`<button class="themebtn ${(CFG.theme||'auto')===k?'on':''}" data-act="theme" data-t="${k}"><span class="sw">${cols.map(x=>`<i style="background:${x}"></i>`).join('')}</span><span>${l}<span class="small mute" style="display:block;font-weight:500">${s}</span></span></button>`).join('')}</div></div>`;
 /* ===== settings ===== */
 const lines=t=>[...new Set(String(t).split('\n').map(x=>x.trim()).filter(Boolean))];
 VIEWS.settings=()=>{
   const g=CFG.gh||{},s=bs();
-  return `<div class="pagehead"><div><h1>Settings</h1><div class="sub">Sync, names and accounts, backups.</div></div></div>
+  return `<div class="pagehead"><div><h1>Settings</h1><div class="sub">Appearance, sync, names and accounts, backups.</div></div></div>
+  ${themeCard()}
   <div class="card"><div class="hd"><h2>Sync across your devices (GitHub)</h2><span class="chip sync ${SYNC.state}" style="background:var(--brand-soft);color:var(--ink)"><span>${esc(SYNC.msg)}</span></span></div>
     <p class="small mute">Your data is saved in a <b>private</b> GitHub repository and copied to each device you sign in on, so the phone, iPad and laptop always match. It also works offline and syncs when you are back online. Every save is a GitHub commit, so you get a full history and can roll back.</p>
     <div class="frow"><div class="f"><label>GitHub username</label><input type="text" id="gh_owner" value="${esc(g.owner||'')}" autocapitalize="none" autocomplete="off"></div><div class="f"><label>Data repository name</label><input type="text" id="gh_repo" value="${esc(g.repo||'')}" autocapitalize="none" autocomplete="off" placeholder="918-freeman-data"></div></div>
@@ -22,7 +36,7 @@ VIEWS.settings=()=>{
     <div class="frow"><div class="f"><label>Card charge rate (%)</label><input type="text" inputmode="decimal" id="o_rate" value="${+(s.cardRate*100).toFixed(3)}"></div><div class="f"><label>Lottery column names</label><div class="frow"><input type="text" id="o_l1" value="${esc(s.lotteryLabels[0])}"><input type="text" id="o_l2" value="${esc(s.lotteryLabels[1])}"></div></div></div>
     <div class="actions"><button class="btn pri" data-act="saveLists">Save names & options</button></div></div>
   <div class="card"><h2>Backup</h2><p class="small mute">Download a copy of everything on this device, or load a backup/starter file.</p><div class="actions" style="justify-content:flex-start"><button class="btn" data-act="exportData">Download backup</button><button class="btn" data-act="importData">Load a data file…</button><button class="btn" data-act="loadarch">Load original-sheets file…</button></div></div>
-  <div class="card"><h2>This device</h2><div class="small mute">${DB.sales.length} sales rows · ${DB.expenses.length} expenses · ${DB.shifts.length} shifts · ${DB.lottery.length} lottery days · ${DB.bank.length} deposits</div><div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn danger" data-act="resetDevice">Clear this device and re-download from GitHub</button></div></div>`;
+  <div class="card"><h2>This device</h2><div class="small mute">${DB.sales.length} sales rows · ${DB.expenses.length} expenses · ${DB.shifts.length} shifts · ${DB.lottery.length} lottery days · ${DB.bank.length} deposits</div>${ghReady()?'<div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn danger" data-act="resetDevice">Clear this device and re-download from GitHub</button><div class="small mute" style="flex-basis:100%">Use this only if this device looks out of date. Everything is re-downloaded from your private GitHub repo.</div></div>':'<div class="small mute" style="margin-top:8px">Connect GitHub above to keep this device in sync. Until then, data lives only on this device, so use <b>Download backup</b> regularly.</div>'}</div>`;
 };
 ACT.saveGh=async()=>{
   const g={owner:$('#gh_owner').value.trim(),repo:$('#gh_repo').value.trim(),branch:$('#gh_branch').value.trim()||'main',token:$('#gh_token').value.trim()};
@@ -60,9 +74,10 @@ function welcome(){
   <div class="frow"><div class="f"><label>Branch</label><input type="text" id="gh_branch" value="main" autocapitalize="none"></div><div class="f"><label>Access token</label><input type="password" id="gh_token" autocomplete="off" placeholder="github_pat_…"></div></div>
   <h3 style="margin:10px 0 6px">2 · Starter data (first time only)</h3><p class="small mute">If the repo has no <span class="kbd">data.json</span> yet, choose the <span class="kbd">data.json</span> file that came with this app.</p>
   <div class="actions" style="justify-content:flex-start"><button class="btn" id="w_file">Choose data.json…</button><span id="w_fn" class="small mute"></span></div>
-  <div class="actions"><button class="btn pri" id="w_go">Continue</button></div><div id="w_msg" class="small neg" style="margin-top:8px"></div></div></div>`;
+  <div class="actions"><button class="btn" id="w_empty" title="For a brand-new store with no history">Start empty</button><span class="sp"></span><button class="btn pri" id="w_go">Continue</button></div><div id="w_msg" class="small neg" style="margin-top:8px"></div></div></div>`;
   let starter=null;
   $('#w_file').onclick=()=>pickFile('.json,application/json',(t,f)=>{try{const j=JSON.parse(t);if(!j.sales)throw 0;starter=j;$('#w_fn').textContent=f.name+' · '+j.sales.length+' sales rows'}catch(e){$('#w_msg').textContent='That file is not store data.'}});
+  $('#w_empty').onclick=async()=>{if(!confirm('Start with an empty store on this device? Choose this only for a brand-new store. If you already have data in GitHub, press Cancel and fill in the connection fields instead.'))return;DB=ensureShape(emptyDb());CFG.dirty=false;saveCfg();await kv.set('db',DB);start()};
   $('#w_go').onclick=async()=>{
     const msg=$('#w_msg');msg.textContent='';
     const g={owner:$('#gh_owner').value.trim(),repo:$('#gh_repo').value.trim(),branch:$('#gh_branch').value.trim()||'main',token:$('#gh_token').value.trim()};
@@ -80,7 +95,7 @@ function welcome(){
 }
 function start(){shell();if(!location.hash)location.hash='#/today';render();setSync(ghReady()?'dirty':'off',ghReady()?'Connecting…':'Saved on this device');if(ghReady())syncNow()}
 async function boot(){
-  loadCfg();
+  loadCfg();applyTheme();
   try{DB=await kv.get('db')}catch(e){DB=null}
   if(!DB){welcome();return}
   ensureShape(DB);start();

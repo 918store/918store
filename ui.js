@@ -52,31 +52,34 @@ Object.assign(UI,{
   bs:{y:now.getFullYear()},clo:{y:now.getFullYear(),m:now.getMonth()+1},lot:{y:now.getFullYear(),m:now.getMonth()+1},bank:{y:now.getFullYear(),m:now.getMonth()+1},
   cal:{y:now.getFullYear()},ref:{tab:'suppliers',q:''},arch:{sheet:0,q:''},calmonth:null
 });
+/* ===== icons (clean line icons, follow the text color) ===== */
+const ICONS={"home": "<path d=\"M3 11l9-8 9 8\"/><path d=\"M5 10v10h14V10\"/><path d=\"M10 20v-6h4v6\"/>", "sales": "<rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/><path d=\"M6 12h.01M18 12h.01\"/>", "expenses": "<path d=\"M6 3h12v18l-3-2-3 2-3-2-3 2z\"/><path d=\"M9 8h6M9 12h6\"/>", "shifts": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>", "payroll": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6\"/><path d=\"M16 5.2a3.2 3.2 0 010 5.6M18 14.3c1.8.8 3 2.6 3 4.7\"/>", "analytics": "<path d=\"M3 20h18\"/><path d=\"M5 15l4-4 3 3 6-7\"/><path d=\"M15 7h3v3\"/>", "balance": "<path d=\"M12 3v17M8 20h8M4 7h16\"/><path d=\"M4 7l-2.5 6a3.2 3.2 0 005 0zM20 7l-2.5 6a3.2 3.2 0 005 0z\"/>", "register": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M8 7h8\"/><path d=\"M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01\"/>", "lottery": "<path d=\"M3 8a2 2 0 012-2h14a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4z\"/><path d=\"M14 7v10\" stroke-dasharray=\"2 2.5\"/>", "bank": "<path d=\"M3 9l9-5 9 5\"/><path d=\"M6 10v8M10 10v8M14 10v8M18 10v8\"/><path d=\"M3 20h18\"/>", "calendar": "<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>", "reference": "<path d=\"M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z\"/><path d=\"M3.5 7.5L12 12l8.5-4.5M12 12v9\"/>", "archive": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"5\" rx=\"1.5\"/><path d=\"M5 9v10a1 1 0 001 1h12a1 1 0 001-1V9M10 13h4\"/>", "settings": "<path d=\"M4 7h10M18 7h2M4 17h2M10 17h10\"/><circle cx=\"16\" cy=\"7\" r=\"2.2\"/><circle cx=\"8\" cy=\"17\" r=\"2.2\"/>", "more": "<path d=\"M5 12h.01M12 12h.01M19 12h.01\" stroke-width=\"3\"/>"};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
 const ROUTES=[
-  {id:'today',t:'Today',i:'🏠',main:1},
-  {id:'sales',t:'Sales',i:'💵',main:1},
-  {id:'expenses',t:'Expenses',i:'🧾',main:1},
-  {id:'shifts',t:'Shifts',i:'🕒',main:1},
-  {id:'payroll',t:'Payroll',i:'👥'},
-  {id:'analytics',t:'Analytics',i:'📈'},
-  {id:'balance',t:'Balance sheet',i:'⚖️'},
-  {id:'register',t:'Register report',i:'🧮'},
-  {id:'lottery',t:'Lottery',i:'🎟️'},
-  {id:'bank',t:'Bank deposits',i:'🏦'},
-  {id:'calendar',t:'Calendar',i:'🗓️'},
-  {id:'reference',t:'Suppliers & costs',i:'📇'},
-  {id:'archive',t:'Original sheets',i:'🗄️'},
-  {id:'settings',t:'Settings',i:'⚙️'}
+  {id:'today',t:'Today',i:'home',main:1},
+  {id:'sales',t:'Sales',i:'sales',main:1},
+  {id:'expenses',t:'Expenses',i:'expenses',main:1},
+  {id:'shifts',t:'Shifts',i:'shifts',main:1},
+  {id:'payroll',t:'Payroll',i:'payroll'},
+  {id:'analytics',t:'Analytics',i:'analytics'},
+  {id:'balance',t:'Balance sheet',i:'balance'},
+  {id:'register',t:'Register report',i:'register'},
+  {id:'lottery',t:'Lottery',i:'lottery'},
+  {id:'bank',t:'Bank deposits',i:'bank'},
+  {id:'calendar',t:'Calendar',i:'calendar'},
+  {id:'reference',t:'Suppliers & costs',i:'reference'},
+  {id:'archive',t:'Original sheets',i:'archive'},
+  {id:'settings',t:'Settings',i:'settings'}
 ];
 const cur=()=>(location.hash.replace(/^#\/?/,'')||'today').split('?')[0];
 function navHtml(){
   const c=cur();
-  const side=ROUTES.map((r,i)=>`${i===4?'<div class="sep">Reports</div>':''}${i===7?'<div class="sep">Other logs</div>':''}${i===13?'<div class="sep"></div>':''}<a href="#/${r.id}" class="${c===r.id?'on':''}"><span>${r.i}</span>${esc(r.t)}</a>`).join('');
-  const tabs=ROUTES.filter(r=>r.main).map(r=>`<a href="#/${r.id}" class="${c===r.id?'on':''}"><span class="i">${r.i}</span>${esc(r.t)}</a>`).join('')+`<a href="#" data-act="more" class="${ROUTES.filter(r=>!r.main).some(r=>r.id===c)?'on':''}"><span class="i">⋯</span>More</a>`;
+  const side=ROUTES.map((r,i)=>`${i===4?'<div class="sep">Reports</div>':''}${i===7?'<div class="sep">Other logs</div>':''}${i===13?'<div class="sep"></div>':''}<a href="#/${r.id}" class="${c===r.id?'on':''}">${ic(r.i)}<span>${esc(r.t)}</span></a>`).join('');
+  const tabs=ROUTES.filter(r=>r.main).map(r=>`<a href="#/${r.id}" class="${c===r.id?'on':''}"><span class="i">${ic(r.i)}</span>${esc(r.t)}</a>`).join('')+`<a href="#" data-act="more" class="${ROUTES.filter(r=>!r.main).some(r=>r.id===c)?'on':''}"><span class="i">${ic('more')}</span>More</a>`;
   return {side,tabs};
 }
 function shell(){
-  document.body.innerHTML=`<header class="top"><div class="brand"><b>918</b> Freeman</div><div id="syncchip" class="chip sync off" data-act="sync" title="Tap to sync now"><span>…</span></div><button class="icon-btn" data-act="goto" data-to="settings" aria-label="Settings">⚙️</button></header><div class="shell"><nav class="side" id="side"></nav><main class="layout" id="main"></main></div><nav class="tabs" id="tabs"></nav>`;
+  document.body.innerHTML=`<header class="top"><div class="brand"><b>918</b> Freeman</div><div id="syncchip" class="chip sync off" data-act="sync" title="Tap to sync now"><span>…</span></div><button class="icon-btn" data-act="goto" data-to="settings" aria-label="Settings">${ic('settings')}</button></header><div class="shell"><nav class="side" id="side"></nav><main class="layout" id="main"></main></div><nav class="tabs" id="tabs"></nav>`;
   setSync(SYNC.state,SYNC.msg);
 }
 function render(){
@@ -109,11 +112,11 @@ document.addEventListener('change',e=>{
   const t=e.target.closest('[data-ui]');
   if(t){const path=t.dataset.ui.split('.');let o=UI;for(let i=0;i<path.length-1;i++)o=o[path[i]];let v=t.value;if(t.dataset.type==='int')v=v===''?'':+v;o[path[path.length-1]]=v;RESTORE_SCROLL=true;if(t.dataset.reset){const r=t.dataset.reset.split('.');UI[r[0]][r[1]]=+r[2]||r[2]}render()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-ui][type=search]')){e.target.blur()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('#modal.open'))closeModal();if(e.key==='Enter'&&e.target.matches('[data-ui][type=search]')){e.target.blur()}});
 ACT.goto=d=>{location.hash='#/'+d.to};
 ACT.sync=()=>{if(!ghReady()){location.hash='#/settings';return}syncNow(true)};
 ACT.more=()=>{
-  openModal(`<h2>More</h2><div class="tiles">${ROUTES.filter(r=>!r.main).map(r=>`<a class="tile" href="#/${r.id}" data-x="close">${r.i} ${esc(r.t)}</a>`).join('')}</div>`,s=>s.querySelectorAll('[data-x=close]').forEach(a=>a.addEventListener('click',closeModal)));
+  openModal(`<h2>More</h2><div class="tiles">${ROUTES.filter(r=>!r.main).map(r=>`<a class="tile" href="#/${r.id}" data-x="close">${ic(r.i)} ${esc(r.t)}</a>`).join('')}</div>`,s=>s.querySelectorAll('[data-x=close]').forEach(a=>a.addEventListener('click',closeModal)));
 };
 ACT.close=closeModal;
 

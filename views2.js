@@ -1,24 +1,93 @@
 'use strict';
-/* ===== charts ===== */
+/* ===== charts: measured in real pixels, tap-to-enlarge, tap a bar for exact numbers ===== */
 const COL={cash:'var(--cash)',card:'var(--cardc)',ebt:'var(--ebt)',un:'var(--unsp)'};
-function donut(segs,center){
-  const tot=sum(segs.map(s=>s.v));if(!tot)return'';
-  const S=220,cx=S/2,cy=S/2,R=100,r=60;let a=-Math.PI/2,h='';
-  for(const s of segs){if(!(s.v>0))continue;let ang=s.v/tot*2*Math.PI;ang=Math.min(ang,2*Math.PI-0.0001);const a2=a+ang,lg=ang>Math.PI?1:0;
-    const p=(rad,t)=>[cx+rad*Math.cos(t),cy+rad*Math.sin(t)];const [x1,y1]=p(R,a),[x2,y2]=p(R,a2),[x3,y3]=p(r,a2),[x4,y4]=p(r,a);
-    h+=`<path d="M${x1} ${y1}A${R} ${R} 0 ${lg} 1 ${x2} ${y2}L${x3} ${y3}A${r} ${r} 0 ${lg} 0 ${x4} ${y4}Z" fill="${s.c}"><title>${esc(s.l)} ${fm(s.v)} (${pct(s.v/tot)})</title></path>`;a=a2}
-  return `<svg viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="Sales split">${h}<text x="${cx}" y="${cy-2}" text-anchor="middle" font-size="12" fill="var(--mute)">${esc(center[0])}</text><text x="${cx}" y="${cy+18}" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)">${esc(center[1])}</text></svg>`;
-}
-function stacked(items,opts={}){
-  const W=opts.w||680,H=opts.h||230,pl=46,pb=24,pt=10,pr=6;const max=Math.max(1,...items.map(i=>sum(i.parts.map(p=>p.v))));
-  const nice=(()=>{const e=Math.pow(10,Math.floor(Math.log10(max)));const m=max/e;return (m<=1?1:m<=2?2:m<=5?5:10)*e})();
-  const bw=(W-pl-pr)/items.length;let h='';
-  for(let i=0;i<=4;i++){const y=pt+(H-pt-pb)*(1-i/4);h+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl-6}" y="${y+4}" text-anchor="end" font-size="10.5" fill="var(--mute)">${nice*i/4>=1000?(nice*i/4/1000)+'k':nice*i/4}</text>`}
-  items.forEach((it,k)=>{let y=H-pb;const x=pl+k*bw+bw*.15,w=bw*.7;for(const p of it.parts){if(!(p.v>0))continue;const hh=(H-pt-pb)*p.v/nice;y-=hh;h+=`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${p.c}"><title>${esc(it.l)} · ${esc(p.l)} ${fm(p.v)}</title></rect>`}
-    h+=`<text x="${x+w/2}" y="${H-7}" text-anchor="middle" font-size="${items.length>20?8:10.5}" fill="var(--mute)">${esc(it.l)}</text>`});
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img" aria-label="${esc(opts.label||'Chart')}">${h}</svg>`;
-}
 const legend=items=>`<div class="legend">${items.map(i=>`<span><i style="background:${i.c}"></i>${esc(i.l)}</span>`).join('')}</div>`;
+const CH={};let CHN=0;
+const shortM=v=>{if(!isNum(v))return'';const a=Math.abs(v),s=v<0?'-':'';return s+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1000?(a/1000).toFixed(a>=100000?0:1)+'k':a.toFixed(0))};
+const niceMax=v=>{if(!v)return 0;const e=Math.pow(10,Math.floor(Math.log10(Math.abs(v))));const m=Math.abs(v)/e;return Math.sign(v)*(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e};
+
+/* vertical bars (stacked parts or single value, negatives allowed) */
+function barsSvg(D,w,h,big){
+  const items=D.items,fs=big?(w<460?11.5:12.5):11,pl=D.axisW||(big?58:50),pr=8,pt=big?26:20,pb=big?30:26;
+  const tot=i=>D.kind==='stack'?sum(items[i].parts.map(p=>p.v)):items[i].v;
+  const vals=items.map((_,i)=>tot(i)).filter(isNum);
+  const mx=Math.max(0,...vals),mn=Math.min(0,...vals);
+  const rng=(mx-mn)||1,raw=rng/4,mag=Math.pow(10,Math.floor(Math.log10(raw))),rm=raw/mag;
+  const stp=(rm<=1?1:rm<=2?2:rm<=2.5?2.5:rm<=5?5:10)*mag;
+  const lo=Math.floor(mn/stp+1e-9)*stp,hi=Math.max(Math.ceil(mx/stp-1e-9)*stp,lo+stp),span=hi-lo;
+  const Y=v=>pt+(h-pt-pb)*(1-(v-lo)/span),n=items.length,bw=(w-pl-pr)/n;
+  const axF=D.axis||shortM;let g='';
+  for(let v=lo;v<=hi+stp/1e6;v+=stp){const y=Y(v);g+=`<line x1="${pl}" x2="${w-pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl-6}" y="${y+4}" text-anchor="end" font-size="${fs-1}" fill="var(--mute)">${axF(Math.round(v*100)/100)}</text>`}
+  g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mute)" stroke-width="1.2"/>`;
+  const step=Math.max(1,Math.ceil(n/Math.max(1,Math.floor((w-pl-pr)/(fs*(D.labelW||2.0))))));
+  const showVal=D.showVals!==false&&bw>=(big?44:40);
+  items.forEach((it,k)=>{
+    const x=pl+k*bw+bw*.16,bwid=bw*.68;
+    if(D.kind==='stack'){let y=Y(0);for(const p of it.parts){if(!(p.v>0))continue;const hh=(Y(0)-Y(p.v));y-=hh;g+=`<rect x="${x}" y="${y}" width="${bwid}" height="${hh}" fill="${p.c}"><title>${esc(it.l)} · ${esc(p.l)} ${fm(p.v)}</title></rect>`}}
+    else if(isNum(it.v)){const y0=Y(0),y1=Y(it.v);g+=`<rect x="${x}" y="${Math.min(y0,y1)}" width="${bwid}" height="${Math.max(1.5,Math.abs(y1-y0))}" rx="${Math.min(3,bwid/4)}" fill="${it.v<0?'var(--bad)':(it.c||D.pos||'var(--cardc)')}"><title>${esc(it.l)} · ${esc(D.fmt(it.v))}</title></rect>`}
+    const t=tot(k);
+    if(showVal&&isNum(t)&&t!==0){const yy=t>=0?Y(t)-5:Y(t)+fs+3;g+=`<text x="${x+bwid/2}" y="${yy}" text-anchor="middle" font-size="${fs-1.5}" font-weight="600" fill="var(--ink)">${esc((D.valLabel||shortM)(t))}</text>`}
+    if(k%step===0)g+=`<text x="${x+bwid/2}" y="${h-8}" text-anchor="middle" font-size="${fs}" fill="var(--mute)">${esc(it.l)}</text>`;
+    if(big)g+=`<rect class="hit" data-i="${k}" x="${pl+k*bw}" y="${pt-8}" width="${bw}" height="${h-pt-pb+8}"/>`;
+  });
+  return `<svg class="chsvg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" data-pl="${pl}" data-bw="${bw}" data-n="${n}" role="img" aria-label="${esc(D.label||D.title||'Chart')}">${g}</svg>`;
+}
+/* donut + legend */
+function donutHtml(D,w,h,big){
+  const segs=D.items.filter(s=>s.v>0),tot=sum(segs.map(s=>s.v));if(!tot)return'';
+  const S=big?Math.max(220,Math.min(w>640?340:w-8,h+60)):Math.min(220,w),cx=S/2,cy=S/2,R=S*.455,r=S*.275;let a=-Math.PI/2,p='';
+  segs.forEach((s,i)=>{let ang=s.v/tot*2*Math.PI;ang=Math.min(ang,2*Math.PI-0.0001);const a2=a+ang,lg=ang>Math.PI?1:0;
+    const P=(rad,t)=>[cx+rad*Math.cos(t),cy+rad*Math.sin(t)];const [x1,y1]=P(R,a),[x2,y2]=P(R,a2),[x3,y3]=P(r,a2),[x4,y4]=P(r,a);
+    p+=`<path ${big?`class="dseg" data-i="${D.items.indexOf(s)}"`:''} d="M${x1} ${y1}A${R} ${R} 0 ${lg} 1 ${x2} ${y2}L${x3} ${y3}A${r} ${r} 0 ${lg} 0 ${x4} ${y4}Z" fill="${s.c}"><title>${esc(s.l)} ${fm(s.v)} (${pct(s.v/tot)})</title></path>`;a=a2});
+  const svg=`<svg class="chsvg" viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="${esc(D.label||D.title)}">${p}<text x="${cx}" y="${cy-4}" text-anchor="middle" font-size="${S*.058}" fill="var(--mute)">${esc(D.center[0])}</text><text x="${cx}" y="${cy+S*.085}" text-anchor="middle" font-size="${S*.082}" font-weight="700" fill="var(--ink)">${esc(D.center[1])}</text></svg>`;
+  if(!big)return svg;
+  return `<div class="bigpie">${svg}<div class="pieleg">${D.items.map((s,i)=>s.v>0?`<div class="pl" data-i="${i}"><i style="background:${s.c}"></i><span>${esc(s.l)}</span><b>${fm(s.v)}</b><em>${pct(s.v/tot)}</em></div>`:'').join('')}</div></div>`;
+}
+/* horizontal bars */
+function hbarsHtml(D,w,h,big){
+  const items=D.items,max=Math.max(1,...items.map(i=>Math.abs(i.v))),tot=sum(items.map(i=>i.v));
+  return `<div class="hb ${big?'bighb':''}">${items.map((i,k)=>`<div class="hbr" ${big?`data-i="${k}"`:''}><div class="hbl" title="${esc(i.l)}">${esc(i.l)}</div><div class="hbv">${D.fmt(i.v)}${big&&tot?` <span class="hbs">· ${pct(i.v/tot)}</span>`:(i.sub?`<span class="hbs">${esc(i.sub)}</span>`:'')}</div><div class="hbt"><div class="hbf" style="width:${Math.max(1.5,Math.abs(i.v)/max*100)}%;background:${i.c||'var(--brand)'}"></div></div></div>`).join('')}</div>`;
+}
+function chartBuild(D,w,big){
+  const ph=(window.innerWidth||1000)<640;const h=big?Math.round(ph?Math.max(220,Math.min(340,(window.innerHeight||700)*.36)):Math.max(260,Math.min(480,(window.innerHeight||700)*.5))):(D.h?D.h(w):Math.round(Math.max(190,Math.min(280,w*.42))));
+  if(D.kind==='donut')return donutHtml(D,w,h,big);
+  if(D.kind==='hbars')return hbarsHtml(D,w,h,big);
+  return barsSvg(D,w,h,big);
+}
+/* a card with a chart in it. D = {kind,items,fmt,detail(i),...}. extraSide: html shown next to the chart (e.g. a dropdown). */
+function chartCard(title,sub,D,{side='',cls=''}={}){
+  const id='c'+(++CHN);D.title=title;D.sub=sub;CH[id]=D;
+  const enl=`<button class="btn sm enl" data-act="chart" data-id="${id}" aria-label="Enlarge ${esc(title)}">${ic('expand')}<span>Enlarge</span></button>`;
+  const body=D.kind==='donut'?`<div class="pie"><div class="chartwrap" data-id="${id}" data-act="chart"></div><div class="small pieside">${side}</div></div>`:`<div class="chartwrap" data-id="${id}" data-act="chart"></div>${side}`;
+  return `<div class="card chartcard ${cls}"><div class="chhd"><h2>${esc(title)}</h2>${enl}</div>${sub?`<div class="small mute csub">${sub}</div>`:''}${body}</div>`;
+}
+function paintCharts(root=document){
+  root.querySelectorAll('.chartwrap[data-id]').forEach(el=>{const D=CH[el.dataset.id];if(!D)return;const w=Math.floor(el.clientWidth||el.parentElement.clientWidth||300);el.innerHTML=chartBuild(D,w,false)});
+}
+ACT.chart=d=>{
+  const D=CH[d.id];if(!D)return;
+  const s=openModal(`<div class="chhd"><h2>${esc(D.title)}</h2><button class="btn sm" data-x="close">Close</button></div>${D.sub?`<div class="small mute csub">${D.sub}</div>`:''}<div class="readout" id="chro"><span class="mute">${D.kind==='donut'?'Tap a slice or a row':D.kind==='hbars'?'Tap a bar':'Tap or drag across the bars'} for exact numbers.</span></div><div class="chartwrap big" id="chbig"></div>${D.foot||''}`);
+  s.classList.add('big');s.querySelector('[data-x=close]').onclick=closeModal;
+  const wrap=s.querySelector('#chbig'),ro=s.querySelector('#chro');
+  const draw=()=>{wrap.innerHTML=chartBuild(D,Math.floor(wrap.clientWidth||300),true)};draw();
+  const pick=i=>{
+    if(i==null||i<0||i>=D.items.length)return;
+    wrap.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));
+    wrap.querySelectorAll(`[data-i="${i}"]`).forEach(x=>x.classList.add('sel'));
+    ro.innerHTML=D.detail?D.detail(i):'';
+  };
+  const idxFromX=(e)=>{const svg=wrap.querySelector('svg.chsvg');if(!svg||!svg.dataset.bw)return null;const r=svg.getBoundingClientRect(),k=r.width/(+svg.viewBox.baseVal.width||r.width);const x=(e.clientX-r.left)/k-(+svg.dataset.pl);const i=Math.floor(x/(+svg.dataset.bw));return i>=0&&i<(+svg.dataset.n)?i:null};
+  let down=false;
+  wrap.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-i]');if(t&&!t.classList.contains('hit')){pick(+t.dataset.i);return}down=true;const i=idxFromX(e);if(i!=null)pick(i)});
+  wrap.addEventListener('pointermove',e=>{if(!down&&e.pointerType==='mouse'&&e.buttons===0)return;const i=idxFromX(e);if(i!=null)pick(i)});
+  window.addEventListener('pointerup',()=>{down=false},{once:false});
+  s.querySelectorAll('.pieleg .pl').forEach(x=>x.addEventListener('click',()=>pick(+x.dataset.i)));
+  let t;const rs=()=>{clearTimeout(t);t=setTimeout(()=>{if(!document.body.contains(wrap))return window.removeEventListener('resize',rs);draw()},120)};window.addEventListener('resize',rs);
+};
+window.addEventListener('resize',(()=>{let t;return()=>{clearTimeout(t);t=setTimeout(()=>{if(typeof cur==='function'&&cur()==='analytics')paintCharts()},150)}})());
+const detailBox=(title,lines,tag)=>`<div class="rotitle">${esc(title)}${tag?` <span class="pill mute">${tag}</span>`:''}</div><div class="rogrid">${lines.map(([l,v,s])=>`<div><div class="rol">${esc(l)}</div><div class="rov">${v}</div>${s?`<div class="ros">${s}</div>`:''}</div>`).join('')}</div>`;
+const chg=(cur,prev)=>isNum(cur)&&isNum(prev)&&prev?`${cur>=prev?'▲':'▼'} ${(Math.abs((cur-prev)/Math.abs(prev))*100).toFixed(1)}%`:'';
+
 
 /* ===== PAYROLL ===== */
 VIEWS.payroll=()=>{
@@ -44,24 +113,6 @@ ACT.payemp=d=>{UI.pay.emp=d.e;render()};
 
 /* ===== ANALYTICS ===== */
 const CATCOL=['#4cc58b','#6ea2f5','#eab14a','#e07a7a','#a58be0','#5bc6c6','#e39bd0','#9aa0a9'];
-function hbars(items,{fmt=fm,color='var(--brand)'}={}){
-  const max=Math.max(1,...items.map(i=>Math.abs(i.v)));
-  return `<div class="hb">${items.map(i=>`<div class="hbr"><div class="hbl" title="${esc(i.l)}">${esc(i.l)}</div><div class="hbv">${fmt(i.v)}${i.sub?`<span class="hbs">${esc(i.sub)}</span>`:''}</div><div class="hbt"><div class="hbf" style="width:${Math.max(1.5,Math.abs(i.v)/max*100)}%;background:${i.c||color}"></div></div></div>`).join('')}</div>`;
-}
-function vbars(items,{fmt=fm,axis,w=680,h=230,pos='var(--cardc)',neg='var(--bad)',label='Chart'}={}){
-  const vals=items.map(i=>i.v).filter(isNum);if(!vals.length)return empty('Nothing to chart yet.');
-  const pl=52,pb=24,pt=10,pr=6;const mx=Math.max(0,...vals),mn=Math.min(0,...vals);
-  const nice=v=>{if(!v)return 0;const e=Math.pow(10,Math.floor(Math.log10(Math.abs(v))));const m=Math.abs(v)/e;return Math.sign(v)*(m<=1?1:m<=2?2:m<=5?5:10)*e};
-  const hi=nice(mx),lo=nice(mn),span=(hi-lo)||1;const Y=v=>pt+(h-pt-pb)*(1-(v-lo)/span);
-  const ax=axis||(v=>Math.abs(v)>=1000?(v/1000)+'k':String(v));let g='';
-  for(let i=0;i<=4;i++){const v=lo+span*i/4,y=Y(v);g+=`<line x1="${pl}" x2="${w-pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl-6}" y="${y+4}" text-anchor="end" font-size="10.5" fill="var(--mute)">${ax(Math.round(v*100)/100)}</text>`}
-  g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mute)" stroke-width="1.2"/>`;
-  const bw=(w-pl-pr)/items.length;
-  items.forEach((it,k)=>{const x=pl+k*bw+bw*.18,bwid=bw*.64;
-    if(isNum(it.v)){const y0=Y(0),y1=Y(it.v);g+=`<rect x="${x}" y="${Math.min(y0,y1)}" width="${bwid}" height="${Math.max(1,Math.abs(y1-y0))}" rx="2" fill="${it.v<0?neg:(it.c||pos)}"><title>${esc(it.l)} · ${fmt(it.v)}</title></rect>`}
-    g+=`<text x="${x+bwid/2}" y="${h-7}" text-anchor="middle" font-size="${items.length>14?8:10.5}" fill="var(--mute)">${esc(it.l)}</text>`});
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img" aria-label="${esc(label)}">${g}</svg>`;
-}
 const secCard=(title,sub,body,cls='')=>`<div class="card ${cls}"><h2>${esc(title)}</h2>${sub?`<div class="small mute csub">${sub}</div>`:''}${body}</div>`;
 const kpi=(l,v,s,style='')=>`<div class="kpi"><div class="l">${esc(l)}</div><div class="v" style="${style}">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 const delta=(cur,prev,goodUp=true)=>{if(!isNum(cur)||!isNum(prev)||!prev)return'';const d=(cur-prev)/Math.abs(prev);const up=d>=0;const good=up===goodUp;return `<span style="color:var(--${good?'ok':'bad'})">${up?'▲':'▼'} ${(Math.abs(d)*100).toFixed(1)}%</span> vs ${esc(MONTHS[(prevMonth.m)-1])}`};
@@ -91,12 +142,18 @@ function anSales(A,c,rate){
   const segs=sel?[{l:'Cash',v:sel.cash,c:COL.cash},{l:'Card',v:sel.card,c:COL.card},{l:'EBT',v:sel.ebt,c:COL.ebt},{l:'Card + EBT (combined)',v:sel.un,c:COL.un}].filter(x=>x.v>0):[];
   const wsel=selHtml('Week','an.w',[1,2,3,4].map(w=>[w,'Week '+w]),A.w,'data-type="int"');
   const weekRows=per.map(w=>{const s=w.s;return `<tr><td><b>Week ${w.p}</b></td><td>${esc(fmtDate(w.a))}</td><td>${esc(fmtDate(w.b))}</td><td class="n">${s?fm(s.cash):''}</td><td class="n">${s?fm(s.card):''}</td><td class="n">${s?fm(s.ebt):''}</td><td class="n">${s&&s.un?fm(s.un):''}</td><td class="n"><b>${s?fm(s.total):''}</b></td><td class="n">${s?pctf(s.cash,s.total):''}</td><td class="n">${s?pctf(s.card,s.total):''}</td><td class="n">${s?pctf(s.ebt,s.total):''}</td></tr>`}).join('');
-  const nd=eom(A.y,A.m),dayItems=[];for(let d=1;d<=nd;d++){const k=`${A.y}-${p2(A.m)}-${p2(d)}`;const x=c.day[k];dayItems.push({l:String(d),parts:x?[{v:x.cash,c:COL.cash,l:'Cash'},{v:x.card,c:COL.card,l:'Card'},{v:x.ebt,c:COL.ebt,l:'EBT'},{v:x.un,c:COL.un,l:'Card+EBT'}]:[]})}
+  const nd=eom(A.y,A.m),dayItems=[];for(let d=1;d<=nd;d++){const k=`${A.y}-${p2(A.m)}-${p2(d)}`;const x=c.day[k];dayItems.push({l:String(d),date:k,parts:x?[{v:x.cash,c:COL.cash,l:'Cash'},{v:x.card,c:COL.card,l:'Card'},{v:x.ebt,c:COL.ebt,l:'EBT'},{v:x.un,c:COL.un,l:'Card+EBT'}]:[]})}
   const lg=legend([{l:'Cash',c:COL.cash},{l:'Card',c:COL.card},{l:'EBT',c:COL.ebt},{l:'Card + EBT (older, combined)',c:COL.un}]);
+  const avgDay=mt?mt.total/mt.n:null;
+  const dayDetail=i=>{const it=dayItems[i];const t=sum(it.parts.map(p=>p.v));if(!t)return detailBox(fmtDate(it.date),[['Sales','No sales recorded']]);
+    return detailBox(fmtDate(it.date)+' · '+dow(it.date),[['Total',fm(t),mt?pct(t/mt.total)+' of '+MONTHS[A.m-1]:''],...it.parts.filter(p=>p.v>0).map(p=>[p.l,fm(p.v),pct(p.v/t)+' of the day']),['vs average day',chg(t,avgDay)||'—',avgDay?'Average: '+fm(r2(avgDay)):'']])};
+  const dailyChart={kind:'stack',items:dayItems,label:'Daily sales',showVals:false,labelW:2.2,detail:dayDetail,foot:lg};
   // weekday averages
   const wd=Array.from({length:7},()=>({t:0,n:0}));for(let d=1;d<=nd;d++){const k=`${A.y}-${p2(A.m)}-${p2(d)}`;const x=c.day[k];if(x){const i=dObj(k).getDay();wd[i].t+=x.total;wd[i].n++}}
   const wdItems=wd.map((x,i)=>({l:DOW[i],v:x.n?r2(x.t/x.n):0,sub:x.n?` · ${x.n} day${x.n>1?'s':''}`:''}));const best=wdItems.reduce((a,b)=>b.v>a.v?b:a,{v:0});
-  const wdItemsC=wdItems.map(i=>({...i,c:i.v&&i.v===best.v?'var(--brand)':'var(--cardc)'}));
+  const wdItemsC=wdItems.map((i,k)=>({...i,c:i.v&&i.v===best.v?'var(--brand)':'var(--cardc)',x:wd[k]}));
+  const WDN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const wdChart={kind:'hbars',items:wdItemsC,fmt:fm,label:'Average sales by weekday',detail:i=>{const it=wdItemsC[i],x=wd[i];return x.n?detailBox(WDN[i],[['Average per day',fm(it.v),it.v===best.v?'Best day':(best.v?pct(it.v/best.v)+' of the best day':'')],['Days counted',String(x.n)],['Total on these days',fm(r2(x.t)),mt?pct(x.t/mt.total)+' of '+MONTHS[A.m-1]:'']]):detailBox(WDN[i],[['Sales','No days recorded']])}};
   // cashiers
   const id=`${A.y}-${p2(A.m)}`;const cs={};for(const s of c.sales)if(s.st==='OK'&&!s.archive&&s.date.startsWith(id)){const r=cs[s.cashier]||(cs[s.cashier]={n:0,t:0,cash:0,card:0,ebt:0});const tt=(s.cashSales||0)+(s.card||0)+(s.ebt||0)+(s.un||0);r.n++;r.t+=tt;r.cash+=s.cashSales||0;r.card+=s.card||0;r.ebt+=s.ebt||0}
   const csr=Object.entries(cs).map(([k,v])=>({k,...v})).sort((a,b)=>b.t-a.t);
@@ -105,11 +162,10 @@ function anSales(A,c,rate){
   ${kpi('Cash · Card · EBT',mt?`${fm(mt.cash)} · ${fm(mt.card)} · ${fm(mt.ebt)}`:'—',mt&&mt.un?'Combined card + EBT: '+fm(mt.un):'','font-size:18px')}
   ${kpi('Card charge (est. '+(rate*100).toFixed(1)+'%)',mt&&mt.card?fm(r2(mt.card*rate)):'—','Estimated from recorded card sales. Blank when card and EBT were combined.')}</div>
   ${secCard('Weekly sales','Each week of '+MONTHS[A.m-1]+' split by payment type. Click a cell to highlight its row and column. Weeks are days 1–7, 8–14, 15–21 and 22–month end.',`<div class="tw"><table class="hl"><thead><tr><th>Week</th><th>From</th><th>Through</th><th class="n">Cash $</th><th class="n">Card $</th><th class="n">EBT $</th><th class="n">Card + EBT (combined)</th><th class="n">Total $</th><th class="n">Cash %</th><th class="n">Card %</th><th class="n">EBT %</th></tr></thead><tbody>${weekRows}</tbody><tfoot><tr><td colspan="3">Month total</td><td class="n">${mt?fm(mt.cash):''}</td><td class="n">${mt?fm(mt.card):''}</td><td class="n">${mt?fm(mt.ebt):''}</td><td class="n">${mt&&mt.un?fm(mt.un):''}</td><td class="n">${mt?fm(mt.total):''}</td><td class="n">${mt?pctf(mt.cash,mt.total):''}</td><td class="n">${mt?pctf(mt.card,mt.total):''}</td><td class="n">${mt?pctf(mt.ebt,mt.total):''}</td></tr></tfoot></table></div>`)}
+  ${segs.length?chartCard('Payment mix · Week '+A.w,'How that week\'s sales were paid: cash, card or EBT. Use the dropdown to change the week.',{kind:'donut',items:segs,center:['Week '+A.w,fm(sel.total)],label:'Payment mix',detail:i=>detailBox(segs[i].l,[['Amount',fm(segs[i].v)],['Share of the week',pct(segs[i].v/sel.total)],['Week total',fm(sel.total)]],'Week '+A.w)},{side:`<div style="margin-bottom:8px">${wsel}</div>${segs.map(s=>`<div style="margin:5px 0"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${s.c};margin-right:6px"></i>${esc(s.l)}: <b>${fm(s.v)}</b> · ${pct(s.v/sel.total)}</div>`).join('')}`}):secCard('Payment mix · Week '+A.w,'How that week\'s sales were paid. Use the dropdown to change the week.',`<div style="margin-bottom:8px">${wsel}</div>${empty('No recorded sales for the selected week.')}`)}
+  ${chartCard('Daily sales · '+MONTHS[A.m-1],'Total sales for each day, stacked by payment type. Tap Enlarge, then tap any day for exact numbers.',dailyChart,{side:lg,cls:'wide'})}
   <div class="grid g2">
-  ${secCard('Payment mix · Week '+A.w,'How that week\'s sales were paid: cash, card or EBT. Use the dropdown to change the week.',segs.length?`<div class="pie">${donut(segs,['Week '+A.w,fm(sel.total)])}<div class="small"><div style="margin-bottom:8px">${wsel}</div>${segs.map(s=>`<div style="margin:5px 0"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${s.c};margin-right:6px"></i>${esc(s.l)}: <b>${fm(s.v)}</b> · ${pct(s.v/sel.total)}</div>`).join('')}</div></div>`:`<div style="margin-bottom:8px">${wsel}</div>${empty('No recorded sales for the selected week.')}`)}
-  ${secCard('Daily sales · '+MONTHS[A.m-1],'Total sales for each day of the month, stacked by payment type. Hover or tap a bar for the amount.',stacked(dayItems,{label:'Daily sales'})+lg)}</div>
-  <div class="grid g2">
-  ${secCard('Best days of the week','Average total sales for each weekday in '+MONTHS[A.m-1]+'. The strongest day is highlighted.',mt?hbars(wdItemsC):empty('No sales this month.'))}
+  ${mt?chartCard('Best days of the week','Average total sales for each weekday in '+MONTHS[A.m-1]+'. The strongest day is highlighted.',wdChart):secCard('Best days of the week','',empty('No sales this month.'))}
   ${secCard('Sales by cashier · '+MONTHS[A.m-1],'Total each cashier rang up on their shifts (cash + card + EBT).',csr.length?`<div class="tw"><table><thead><tr><th>Cashier</th><th class="n">Shifts</th><th class="n">Total sales</th><th class="n">Per shift</th></tr></thead><tbody>${csr.map(r=>`<tr><td><b>${esc(r.k)}</b></td><td class="n">${r.n}</td><td class="n">${fm(r2(r.t))}</td><td class="n">${fm(r2(r.t/r.n))}</td></tr>`).join('')}</tbody></table></div>`:empty('Per-cashier sales start in Nov 2026. Earlier months only have daily totals.'))}</div>`;
 }
 
@@ -123,7 +179,8 @@ function anLabor(A,c){
   // weeks
   const wk=[1,2,3,4].map(p=>{const [a,b]=periodRange(A.y,A.m,p);let g=0,h=0,has=false;for(let d=a;d<=b;d=addDays(d,1)){const x=payrollDay('',d);if(x){g+=x.gross;h+=x.hrs;has=true}}const s=sumDays(a,b);return {p,a,b,s,g:has?r2(g):null,h:has?r2(h):null}});
   const wkRows=wk.map(w=>`<tr><td><b>Week ${w.p}</b></td><td class="n">${w.s?fm(w.s.total):''}</td><td class="n">${fm(w.g)}</td><td class="n">${w.s&&isNum(w.g)?'<b>'+pct(w.g/w.s.total)+'</b>':''}</td><td class="n">${fn(w.h)}</td><td class="n">${w.s&&w.h?fm(r2(w.s.total/w.h)):''}</td></tr>`).join('');
-  const wkChart=wk.some(w=>w.s&&isNum(w.g))?vbars(wk.map(w=>({l:'Wk '+w.p,v:w.s&&isNum(w.g)?r2(w.g/w.s.total*100):null})),{fmt:v=>v.toFixed(1)+'%',axis:v=>v+'%',h:190,pos:'var(--ebt)',label:'Labor percent of sales by week'}):'';
+  const wkItems=wk.map(w=>({l:'Wk '+w.p,v:w.s&&isNum(w.g)?r2(w.g/w.s.total*100):null,x:w}));
+  const wkChartD={kind:'vbars',items:wkItems,fmt:x=>x.toFixed(1)+'%',axis:x=>x+'%',valLabel:x=>x.toFixed(1)+'%',pos:'var(--ebt)',label:'Labor percent of sales by week',detail:i=>{const w=wk[i];if(!(w.s&&isNum(w.g)))return detailBox('Week '+w.p,[['Labor','No shift data this week']]);const prev=i>0&&wk[i-1].s&&isNum(wk[i-1].g)?wk[i-1].g/wk[i-1].s.total*100:null;return detailBox('Week '+w.p+' · '+fmtDate(w.a)+' to '+fmtDate(w.b),[['Labor % of sales',(w.g/w.s.total*100).toFixed(1)+'%',prev!=null?(w.g/w.s.total*100-prev>=0?'+':'')+(w.g/w.s.total*100-prev).toFixed(1)+' pts vs previous week':''],['Payroll',fm(w.g)],['Sales',fm(w.s.total)],['Hours',fn(w.h)]])}};
   // heat
   const DW=[1,2,3,4,5,6,0];let maxH=0;sd.emps.forEach(r=>DW.forEach(d=>{maxH=Math.max(maxH,sd.byDow[r.em][d])}));
   const heat=sd.emps.length?`<div class="tw"><table class="heat"><thead><tr><th>Employee</th>${DW.map(d=>`<th class="n">${DOW[d]}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${sd.emps.map(r=>`<tr><td><b>${esc(r.em)}</b></td>${DW.map(d=>{const h=sd.byDow[r.em][d];return `<td class="n" style="${h?`background:color-mix(in srgb,var(--brand) ${Math.round(12+h/maxH*60)}%,transparent)`:''}">${h?fn(r2(h)):''}</td>`}).join('')}<td class="n"><b>${fn(r2(r.h))}</b></td></tr>`).join('')}</tbody></table></div>`:'';
@@ -131,8 +188,10 @@ function anLabor(A,c){
   ${kpi('Labor % of sales',lab!=null?pct(lab):'—','Payroll ÷ gross sales for the month')}
   ${kpi('Hours worked',sd.n?fn(sd.hrs):'—',sd.n?sd.n+' shifts logged':'')}
   ${kpi('Sales per labor hour',slh?fm(r2(slh)):'—','Sales on days with shifts ÷ hours worked')}</div>
-  ${secCard('Labor cost vs sales by week','Payroll as a share of sales each week. Lower is better; the chart shows the percentage.',`<div class="tw"><table><thead><tr><th>Week</th><th class="n">Sales</th><th class="n">Payroll</th><th class="n">Labor %</th><th class="n">Hours</th><th class="n">Sales / hr</th></tr></thead><tbody>${wkRows}</tbody></table></div>${wkChart}`)}
-  ${secCard('Hours by employee','Total hours each person worked in '+MONTHS[A.m-1]+'.',sd.emps.length?hbars(sd.emps.map(r=>({l:r.em,v:r2(r.h),sub:` · ${r.n} shifts`})),{fmt:v=>fn(v)+' h'}):empty('No shifts recorded this month.'))}
+  ${secCard('Labor cost vs sales by week','Payroll as a share of sales each week. Lower is better; the chart shows the percentage.',`<div class="tw"><table><thead><tr><th>Week</th><th class="n">Sales</th><th class="n">Payroll</th><th class="n">Labor %</th><th class="n">Hours</th><th class="n">Sales / hr</th></tr></thead><tbody>${wkRows}</tbody></table></div>`)}
+  <div class="grid g2">
+  ${sd.emps.length?chartCard('Hours by employee','Total hours each person worked in '+MONTHS[A.m-1]+'. Tap Enlarge for exact hours and share.',{kind:'hbars',items:sd.emps.map(r=>({l:r.em,v:r2(r.h),sub:` · ${r.n} shifts`,x:r})),fmt:x=>fn(x)+' h',label:'Hours by employee',detail:i=>{const r=sd.emps[i];return detailBox(r.em,[['Hours',fn(r2(r.h))+' h',pct(r.h/sd.hrs)+' of all hours'],['Shifts',String(r.n)],['Gross pay',fm(r2(r.g))],['Average hourly',r.h?fm(r2(r.g/r.h)):'—']])}}):secCard('Hours by employee','',empty('No shifts recorded this month.'))}
+  ${wk.some(w=>w.s&&isNum(w.g))?chartCard('Labor % of sales by week','Payroll as a share of each week\'s sales. Lower is better.',wkChartD):secCard('Labor % of sales by week','',empty('No weekly shift data this month.'))}</div>
   ${secCard('Employee pay summary','Hours, gross pay, deductions and payout for the month. Negative payout means an advance larger than pay.',sd.emps.length?`<div class="tw"><table class="hl"><thead><tr><th>Employee</th><th class="n">Shifts</th><th class="n">Hours</th><th class="n">Gross pay</th><th class="n">Deductions</th><th class="n">Payout</th><th class="n">Avg hourly</th></tr></thead><tbody>${sd.emps.map(r=>`<tr><td><b>${esc(r.em)}</b></td><td class="n">${r.n}</td><td class="n">${fn(r2(r.h))}</td><td class="n">${fm(r2(r.g))}</td><td class="n">${r.d?fm(r2(r.d)):''}</td><td class="n ${r.p<0?'neg':''}">${fm(r2(r.p))}</td><td class="n">${r.h?fm(r2(r.g/r.h)):''}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td class="n">${sd.n}</td><td class="n">${fn(sd.hrs)}</td><td class="n">${fm(sd.gross)}</td><td class="n">${sd.ded?fm(sd.ded):''}</td><td class="n">${fm(sd.payout)}</td><td class="n">${sd.hrs?fm(r2(sd.gross/sd.hrs)):''}</td></tr></tfoot></table></div>`:empty('No shifts recorded this month.'))}
   ${secCard('Who works when','Hours each employee worked on each weekday this month. Darker = more hours.',heat||empty('No shifts recorded this month.'))}`;
 }
@@ -154,12 +213,12 @@ function anExp(A,c){
   ${kpi('Expenses ÷ sales',mt&&isNum(total)?pct(total/mt.total):'—','What share of sales went to bills')}
   ${kpi('Biggest account',cur[0]?esc(cur[0].n):'—',cur[0]?fm(cur[0].v)+(total?' · '+pct(cur[0].v/total):''):'','font-size:19px')}</div>
   <div class="grid g2">
-  ${secCard('Where the money went','Your largest accounts this month as a share of spending.',segs.length?`<div class="pie">${donut(segs,['Total',fm(r2(sum(segs.map(s=>s.v))))])}<div class="small">${segs.map(s=>`<div style="margin:5px 0"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${s.c};margin-right:6px"></i>${esc(s.l)}: <b>${fm(s.v)}</b></div>`).join('')}</div></div>`:empty('No expenses recorded this month.'))}
-  ${secCard('Spending by group','Accounts rolled up into the same groups as the Balance sheet.',grp.length?hbars(grp):empty('No expenses recorded this month.'))}</div>
+  ${segs.length?chartCard('Where the money went','Your largest accounts this month as a share of spending. Tap Enlarge for exact amounts.',{kind:'donut',items:segs,center:['Total',fm(r2(sum(segs.map(s=>s.v))))],label:'Spending by account',detail:i=>{const s=segs[i];return detailBox(s.l,[['Amount',fm(s.v),isNum(total)&&total?pct(s.v/total)+' of all expenses':''],mt?['% of sales',pct(s.v/mt.total),'of '+fm(mt.total)+' sales']:['Total expenses',fm(total)]])}},{side:segs.map(s=>`<div style="margin:5px 0"><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${s.c};margin-right:6px"></i>${esc(s.l)}: <b>${fm(s.v)}</b></div>`).join('')}):secCard('Where the money went','',empty('No expenses recorded this month.'))}
+  ${grp.length?chartCard('Spending by group','Accounts rolled up into the same groups as the Balance sheet.',{kind:'hbars',items:grp,fmt:fm,label:'Spending by group',detail:i=>detailBox(grp[i].l,[['Amount',fm(grp[i].v),isNum(total)&&total?pct(grp[i].v/total)+' of all expenses':''],mt?['% of sales',pct(grp[i].v/mt.total)]:['','']])}):secCard('Spending by group','',empty('No expenses recorded this month.'))}</div>
   ${secCard('What changed vs '+MONTHS[pm.m-1],'The accounts that moved the most compared with last month. Red = spending went up.',chg.length?`<div class="tw"><table class="hl"><thead><tr><th>Account</th><th class="n">Change</th></tr></thead><tbody>${chg.map(r=>`<tr><td style="white-space:normal"><b>${esc(r.n)}</b><div class="small mute">${MONTHS[pm.m-1].slice(0,3)} ${fm(r.p)||'$0.00'} → ${MONTHS[m-1].slice(0,3)} ${fm(r.v)||'$0.00'}</div></td><td class="n" style="color:var(--${r.d>0?'bad':'ok'});font-weight:700">${r.d>0?'+':''}${fm(r2(r.d))}</td></tr>`).join('')}</tbody></table></div>`:empty('Nothing to compare yet.'))}
   <div class="grid g2">
   ${secCard('Biggest single bills','The largest individual expense lines logged this month.',big.length?`<div class="tw"><table class="small"><thead><tr><th>Date</th><th>Account</th><th class="n">Amount</th></tr></thead><tbody>${big.map(e=>`<tr><td>${esc(fmtShort(e.date))}</td><td>${esc(e.account)}</td><td class="n"><b>${fm(e.amount)}</b></td></tr>`).join('')}</tbody></table></div>`:empty('Line-by-line expenses start in Dec 2026. Earlier months only have account totals.'))}
-  ${secCard('Spending by week','Logged expenses in each week of '+MONTHS[m-1]+'. Weeks are days 1–7, 8–14, 15–21 and 22–month end.',ew.length?hbars(ew):empty('Line-by-line expenses start in Dec 2026.'))}</div>`;
+  ${ew.length?chartCard('Spending by week','Logged expenses in each week of '+MONTHS[m-1]+'. Weeks are days 1–7, 8–14, 15–21 and 22–month end.',{kind:'hbars',items:ew,fmt:fm,label:'Spending by week',detail:i=>detailBox(ew[i].l,[['Spent',fm(ew[i].v),pct(ew[i].v/sum(ew.map(x=>x.v)))+' of logged expenses'],mt?['% of month sales',pct(ew[i].v/mt.total)]:['','']])}):secCard('Spending by week','',empty('Line-by-line expenses start in Dec 2026.'))}</div>`;
 }
 
 function anYear(A,c,rate){
@@ -168,25 +227,36 @@ function anYear(A,c,rate){
   const yt=M.reduce((t,x)=>{if(x.s){t.cash+=x.s.cash;t.card+=x.s.card;t.ebt+=x.s.ebt;t.un+=x.s.un;t.total+=x.s.total}return t},{cash:0,card:0,ebt:0,un:0,total:0});
   const profitYear=sum(M.map(x=>x.p.profit)),salesYear=sum(M.map(x=>x.s&&x.s.total));
   const bestM=M.filter(x=>x.s).reduce((a,b)=>b.s.total>(a.s?a.s.total:0)?b:a,{});
+  const mi=x=>MONTHS[x.m-1];
+  const yrH=w=>Math.round(Math.max(240,Math.min(360,w*.3)));
+  const sY=sum(M.map(x=>x.s&&x.s.total)),sN=M.filter(x=>x.s).length;
+  const eY=sum(M.map(x=>x.p.exp)),eN=M.filter(x=>isNum(x.p.exp)).length;
+  const prevV=(arr,i)=>{for(let j=i-1;j>=0;j--)if(isNum(arr[j]))return arr[j];return null};
+  const salesArr=M.map(x=>x.s?x.s.total:null),profArr=M.map(x=>x.p.profit),expArr=M.map(x=>x.p.exp),labArr=M.map(x=>x.s&&isNum(x.p.pay)?r2(x.p.pay/x.s.total*100):null);
+  const salesYearChart={kind:'vbars',items:M.map((x,i)=>({l:L[x.m-1],v:salesArr[i]})),fmt:fm,label:'Gross sales by month',h:yrH,detail:i=>{const x=M[i];if(!isNum(salesArr[i]))return detailBox(mi(x),[['Sales','No sales recorded']]);const pv=prevV(salesArr,i);return detailBox(mi(x)+' '+y,[['Gross sales',fm(salesArr[i]),sY?pct(salesArr[i]/sY)+' of '+y+' sales':''],['vs previous month',pv!=null?chg(salesArr[i],pv):'—',pv!=null?'Previous: '+fm(pv):''],['vs monthly average',sN?chg(salesArr[i],sY/sN):'—',sN?'Average: '+fm(r2(sY/sN)):''],['Days with sales',String(x.s.n)]])}};
+  const profitYearChart={kind:'vbars',items:M.map((x,i)=>({l:L[x.m-1],v:profArr[i]})),fmt:fm,pos:'var(--ok)',label:'Profit by month',h:yrH,detail:i=>{const x=M[i];if(!isNum(profArr[i]))return detailBox(mi(x),[['Profit','No data']]);const pv=prevV(profArr,i);return detailBox(mi(x)+' '+y,[['Recorded profit',fm(profArr[i]),x.s?pct(profArr[i]/x.s.total)+' of sales (margin)':''],['Sales',fm(x.s&&x.s.total)],['Payroll',fm(x.p.pay)],['Expenses',fm(x.p.exp)],['vs previous month',pv!=null?(profArr[i]-pv>=0?'+':'')+fm(r2(profArr[i]-pv)):'—',pv!=null?'Previous: '+fm(pv):'']])}};
+  const expYearChart={kind:'vbars',items:M.map((x,i)=>({l:L[x.m-1],v:expArr[i]})),fmt:fm,pos:'var(--ebt)',label:'Expenses by month',h:yrH,detail:i=>{const x=M[i];if(!isNum(expArr[i]))return detailBox(mi(x),[['Expenses','No data']]);const pv=prevV(expArr,i);return detailBox(mi(x)+' '+y,[['Expenses',fm(expArr[i]),eY?pct(expArr[i]/eY)+' of '+y+' expenses':''],['% of that month\'s sales',x.s?pct(expArr[i]/x.s.total):'—',x.s?'Sales: '+fm(x.s.total):''],['vs previous month',pv!=null?chg(expArr[i],pv):'—',pv!=null?'Previous: '+fm(pv):'']])}};
+  const laborYearChart={kind:'vbars',items:M.map((x,i)=>({l:L[x.m-1],v:labArr[i]})),fmt:v=>v.toFixed(1)+'%',axis:v=>v+'%',valLabel:v=>v.toFixed(1)+'%',pos:'var(--cardc)',label:'Labor percent by month',h:yrH,detail:i=>{const x=M[i];if(!isNum(labArr[i]))return detailBox(mi(x),[['Labor','No data']]);const pv=prevV(labArr,i);return detailBox(mi(x)+' '+y,[['Labor % of sales',labArr[i].toFixed(1)+'%',pv!=null?(labArr[i]-pv>=0?'+':'')+(labArr[i]-pv).toFixed(1)+' pts vs previous month':''],['Payroll',fm(x.p.pay)],['Sales',fm(x.s.total)]])}};
   return `<div class="grid kg4 kg">${kpi(y+' gross sales',fm(r2(salesYear)),bestM.n?'Best month: '+bestM.n+' ('+fm(bestM.s.total)+')':'')}
   ${kpi('Recorded profit',fm(r2(profitYear)),'Sales − payroll − expenses + commissions')}
   ${kpi('Card charges (est.)',fm(r2(yt.card*rate)),'At '+(rate*100).toFixed(1)+'% of card sales')}</div>
-  <div class="grid g2">
-  ${secCard('Gross sales by month','Total sales each month of '+y+'.',vbars(M.map(x=>({l:L[x.m-1],v:x.s?x.s.total:null})),{label:'Gross sales by month'}))}
-  ${secCard('Profit by month','Recorded profit each month. Red bars are months that lost money.',vbars(M.map(x=>({l:L[x.m-1],v:x.p.profit})),{pos:'var(--ok)',label:'Profit by month'}))}
-  ${secCard('Expenses by month','Total bills each month (not counting payroll).',vbars(M.map(x=>({l:L[x.m-1],v:x.p.exp})),{pos:'var(--ebt)',label:'Expenses by month'}))}
-  ${secCard('Labor % of sales by month','Payroll as a share of sales. Lower is better.',vbars(M.map(x=>({l:L[x.m-1],v:x.s&&isNum(x.p.pay)?r2(x.p.pay/x.s.total*100):null})),{fmt:v=>v.toFixed(1)+'%',axis:v=>v+'%',pos:'var(--cardc)',label:'Labor percent by month'}))}</div>
+  ${chartCard('Gross sales by month','Total sales each month of '+y+'. Tap Enlarge, then tap any month for exact numbers.',salesYearChart,{cls:'wide'})}
+  ${chartCard('Profit by month','Recorded profit each month. Red bars are months that lost money.',profitYearChart,{cls:'wide'})}
+  ${chartCard('Expenses by month','Total bills each month (not counting payroll).',expYearChart,{cls:'wide'})}
+  ${chartCard('Labor % of sales by month','Payroll as a share of sales. Lower is better.',laborYearChart,{cls:'wide'})}
   ${secCard('Monthly sales detail','Payment types and estimated card charge for each month. Click a cell to highlight its row and column.',`<div class="tw"><table class="hl"><thead><tr><th>Month</th><th class="n">Cash</th><th class="n">Card</th><th class="n">EBT</th><th class="n">Card + EBT</th><th class="n">Gross sales</th><th class="n">Card charge</th></tr></thead><tbody>${M.map(x=>{const s=x.s;return `<tr><td>${x.n}</td><td class="n">${s?fm(s.cash):''}</td><td class="n">${s&&s.card?fm(s.card):''}</td><td class="n">${s&&s.ebt?fm(s.ebt):''}</td><td class="n">${s&&s.un?fm(s.un):''}</td><td class="n"><b>${s?fm(s.total):''}</b></td><td class="n">${s&&s.card?fm(r2(s.card*rate)):''}</td></tr>`}).join('')}</tbody><tfoot><tr><td>${y} total</td><td class="n">${fm(r2(yt.cash))}</td><td class="n">${fm(r2(yt.card))}</td><td class="n">${fm(r2(yt.ebt))}</td><td class="n">${yt.un?fm(r2(yt.un)):''}</td><td class="n">${fm(r2(yt.total))}</td><td class="n">${yt.card?fm(r2(yt.card*rate)):''}</td></tr></tfoot></table></div>`)}`;
 }
 
 const AN_TABS=[['sales','Sales'],['labor','Labor'],['exp','Expenses'],['year','Year view']];
 VIEWS.analytics=()=>{
+  for(const k in CH)delete CH[k];CHN=0;
   const A=UI.an,c=calc(),rate=bs().cardRate;if(!A.tab)A.tab='sales';
   const subs={sales:'How much came in, how it was paid, and which days and cashiers did best.',labor:'Payroll, hours and who works when.',exp:'Where the bills went and what changed from last month.',year:'The whole year at a glance: sales, profit, expenses and labor.'};
   const body=A.tab==='labor'?anLabor(A,c):A.tab==='exp'?anExp(A,c):A.tab==='year'?anYear(A,c,rate):anSales(A,c,rate);
   return `<div class="pagehead"><div><h1>Analytics · ${A.tab==='year'?A.y:esc(MONTHS[A.m-1])+' '+A.y}</h1><div class="sub">${subs[A.tab]||''}</div></div></div>
   <div class="bar"><div class="seg" style="flex-wrap:wrap">${AN_TABS.map(([k,l])=>`<button class="${A.tab===k?'on':''}" data-act="antab" data-t="${k}">${l}</button>`).join('')}</div>${A.tab==='year'?'':monthSel('an.m',A.m)}${yearSel('an.y',A.y)}</div>${body}`;
 };
+AFTER.analytics=()=>paintCharts();
 ACT.antab=d=>{UI.an.tab=d.t;render()};
 
 /* ===== BALANCE SHEET ===== */

@@ -14,26 +14,26 @@ FORM.sales=rec=>{
   const arch=rec&&(rec.un!=null||rec.src==='archive'),raw=rec&&rec.imp&&rec.src==='raw';
   const cashiers=[...new Set([...s.cashiers,rec&&rec.cashier].filter(Boolean))];
   const fields=[{k:'date',label:'Date',t:'date'},{k:'cashier',label:'Cashier',t:'select',opts:cashiers,hint:cashiers.length?'':'No cashiers yet. Add names in Settings → Names & accounts first.'},
-    {k:'cash',label:arch?'Cash sales (reported)':'Cash counted',t:'num',half:true,hint:arch?'':'What is left after paying expenses from the register'},{k:'card',label:'Card',t:'num',half:true,hint:'Before the card charge'},
+    {k:'cash',label:arch?'Cash sales (reported)':'Cash on hand',t:'num',half:true,hint:arch?'':'Cash counted in the drawer, after expenses were paid out of it'},{k:'card',label:'Card',t:'num',half:true,hint:'Before the card charge'},
     {k:'ebt',label:'EBT',t:'num',hint:'Enter 0 for a payment type with no sales'}];
   if(rec&&rec.un!=null)fields.push({k:'un',label:'Card + EBT (combined, older record)',t:'num'});
   if(raw)fields.push({k:'regExp',label:'Register expenses (imported)',t:'num'});
   fields.push({k:'note',label:'Notes',t:'area'});
   const logReg=(d,ca)=>sum(c.exps.filter(e=>e.st==='OK'&&e.paid==='Cash Register'&&e.date===d&&e.cashier===ca).map(e=>e.amount));
   crud('sales','sales entry',fields,rec,{date:UI.date,cashier:CFG.lastCashier||'',src:'app'},{
-    preview:v=>{const reg=(v.regExp||0)+(v.date&&v.cashier?logReg(v.date,v.cashier):0);return `<div><span>Card charge (${(s.cardRate*100).toFixed(1)}%)</span><b>${fm(isNum(v.card)?r2(v.card*s.cardRate):null,'—')}</b></div><div><span>Register expenses</span><b>${fm(reg)}</b></div><div><span>Cash sales</span><b>${isNum(v.cash)?fm(r2(v.cash+reg)):'—'}</b></div><div class="small mute">Register expenses come from Expense Log entries paid with “Cash Register” by this cashier on this date.</div>`},
+    preview:v=>{const reg=r2((v.regExp||0)+(v.date&&v.cashier?logReg(v.date,v.cashier):0));const cashT=isNum(v.cash)?r2(v.cash+reg):null;const ce=r2((v.card||0)+(v.ebt||0)+(v.un||0));const row=(l,x,b)=>`<div><span>${l}</span>${b?'<b>':'<span>'}${x}${b?'</b>':'</span>'}</div>`;return row('Cash out (paid from register)',fm(reg),0)+row('Cash on hand',fm(v.cash,'—'),0)+row('Cash total',fm(cashT,'—'),1)+row('Card',fm(v.card,'—'),0)+row('EBT',fm(v.ebt,'—'),0)+row('Card + EBT total',fm(isNum(v.card)||isNum(v.ebt)||isNum(v.un)?ce:null,'—'),1)+row('All total',cashT==null?'—':fm(r2(cashT+ce)),1)+`<div><span>Card charge (${(s.cardRate*100).toFixed(1)}%)</span><b>${fm(isNum(v.card)?r2(v.card*s.cardRate):null,'—')}</b></div><div class="small mute">Cash out comes from Expense Log entries paid with “Cash Register” by this cashier on this date. You can type formulas like =20+15.5 in any number box.</div>`},
     beforeSave:n=>{if(n.cashier)CFG.lastCashier=n.cashier;saveCfg();if(n.date)UI.date=n.date;if(!n.date||!n.cashier||![n.cash,n.card,n.ebt].every(isNum)&&!(isNum(n.cash)&&isNum(n.un)))toast('Saved – needs review (some fields are missing)')}});
 };
 FORM.expenses=rec=>{
-  const s=bs();const accts=[...new Set([...s.accounts,rec&&rec.account].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const s=bs();const accts=[...new Set([...s.accounts,rec&&rec.account].filter(Boolean).map(canon))].sort((a,b)=>a.localeCompare(b));
   const fields=[{k:'date',label:'Date',t:'date',half:true},{k:'amount',label:'Amount',t:'num',half:true,hint:'Use a negative amount for a refund'},
     {k:'account',label:'Account',t:'account',opts:accts,hint:'Pick from the list or type a new one'},
     {k:'paid',label:'Paid with',t:'select',opts:s.paidWith,half:true,ctl:true},
     {k:'cashier',label:'Cashier (whose register paid)',t:'select',opts:s.cashiers,hint:s.cashiers.length?'':'No cashiers yet. Add names in Settings first.',half:true,show:v=>v.paid==='Cash Register'},
     {k:'note',label:'Vendor / receipt / notes',t:'area'}];
   crud('expenses','expense',fields,rec,{date:UI.date,paid:CFG.lastPaid||'Cash Register',cashier:CFG.lastCashier||''},{
-    beforeSave:n=>{if(n.paid!=='Cash Register')n.cashier=n.cashier||'';if(n.paid)CFG.lastPaid=n.paid;saveCfg();if(n.date)UI.date=n.date;
-      if(n.account&&!s.accounts.includes(n.account)){setSettings(x=>x.accounts.push(n.account));toast('Added new account: '+n.account)}}});
+    beforeSave:n=>{n.account=canon(n.account);if(n.paid!=='Cash Register')n.cashier=n.cashier||'';if(n.paid)CFG.lastPaid=n.paid;saveCfg();if(n.date)UI.date=n.date;
+      if(n.account&&!s.accounts.map(canon).includes(n.account)){setSettings(x=>x.accounts.push(n.account));toast('Added new account: '+n.account)}}});
 };
 FORM.shifts=rec=>{
   const s=bs();const emps=[...new Set([...s.employees,rec&&rec.emp].filter(Boolean))];
@@ -45,11 +45,10 @@ FORM.shifts=rec=>{
   crud('shifts','shift',fields,rec,{date:UI.date},{
     onChange:(v,k)=>{if(k==='emp'&&v.emp&&!isNum(v.rate)){const r=lastRate(v.emp);if(r!=null){v.rate=r;const el=document.getElementById('ff_rate');if(el)el.value=r}}},
     preview:v=>{const h=shiftHours(v);const g=isNum(h)&&isNum(v.rate)?r2(h*v.rate):null;return `<div><span>Hours</span><b>${isNum(h)?fn(h):'—'}</b></div><div><span>Gross pay</span><b>${fm(g,'—')}</b></div><div><span>Payout</span><b>${g==null?'—':fm(r2(g-(v.ded||0)))}</b></div><div class="small mute">Use 12:00 AM for midnight.</div>`},
-    beforeSave:n=>{if(n.date)UI.date=n.date;if(!n.ded)n.ded=0}});
+    beforeSave:n=>{if(n.date)UI.date=n.date;if(!n.ded)n.ded=0;delete n.auto}});
 };
 FORM.closeouts=rec=>crud('closeouts','register report',[{k:'date',label:'Date',t:'date'},{k:'cash',label:'Cash sales',t:'num',half:true},{k:'card',label:'Card sales',t:'num',half:true,hint:'Before the card charge'},{k:'ebt',label:'EBT sales',t:'num'},{k:'note',label:'Notes',t:'area'}],rec,{date:UI.date});
 FORM.lottery=rec=>{const L=bs().lotteryLabels;crud('lottery','lottery day',[{k:'date',label:'Date',t:'date'},{k:'a',label:L[0],t:'num',half:true},{k:'b',label:L[1],t:'num',half:true},{k:'note',label:'Notes',t:'area'}],rec,{date:UI.date})};
-FORM.bank=rec=>crud('bank','bank deposit',[{k:'date',label:'Date',t:'date'},{k:'amount',label:'Deposit amount',t:'num'},{k:'note',label:'Notes',t:'area'}],rec,{date:UI.date});
 FORM.suppliers=rec=>crud('suppliers','delivery day',[{k:'day',label:'Day',t:'select',opts:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','Garbage','Boxes']},{k:'supplier',label:'Supplier / note',t:'text'}],rec,{});
 FORM.contacts=rec=>crud('contacts','supplier contact',[{k:'name',label:'Supplier',t:'text'},{k:'cust',label:'Customer #',t:'text',half:true},{k:'contact',label:'Contact name',t:'text',half:true},{k:'orderPhone',label:'Order phone',t:'text',half:true},{k:'phone',label:'Company phone',t:'text',half:true}],rec,{});
 FORM.deli=rec=>crud('deli','build-out cost',[{k:'desc',label:'Description',t:'text'},{k:'amount',label:'Amount',t:'num'}],rec,{});
@@ -117,6 +116,12 @@ VIEWS.today=()=>{
 };
 
 /* ===== SALES ===== */
+function weekRowsHtml(show,rowFn,totFn){
+  let out='',cur=null,grp=[];const flush=()=>{if(cur)out+=totFn(cur,grp)};
+  for(const r of show){const w=validDate(r.date)?weekStart(r.date):'';if(w!==cur){flush();cur=w;grp=[]}out+=rowFn(r);grp.push(r)}
+  flush();return out;
+}
+const wkRow=(w,cells,span=1)=>`<tr class="wk"><td colspan="${span}">${esc(weekLabel(w))} total</td>${cells}</tr>`;
 function logFilter(rows,F,opts={}){
   const q=(F.q||'').toLowerCase();
   return rows.filter(r=>(!F.y&&!F.m?true:(r.date?inRange(r.date,F.y,F.m):false))||(!r.date&&F.st==='review')).filter(r=>!F.st?true:F.st==='review'?(r.st&&r.st!=='OK'):F.st==='ok'?r.st==='OK':true).filter(r=>!q||JSON.stringify(Object.values(r)).toLowerCase().includes(q));
@@ -126,14 +131,13 @@ VIEWS.sales=()=>{
   let rows=logFilter(c.sales,F).filter(r=>!F.cashier||r.cashier===F.cashier).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999')||(a.cashier||'').localeCompare(b.cashier||''));
   const ok=rows.filter(r=>r.st==='OK');
   const T={cash:sum(ok.map(r=>r.cashSales)),card:sum(ok.map(r=>r.card)),ebt:sum(ok.map(r=>r.ebt)),un:sum(ok.map(r=>r.un)),chg:sum(ok.map(r=>r.charge))};
-  const hasUn=rows.some(r=>r.un!=null);
   const show=rows.slice(0,F.lim);const anyBad=show.some(r=>r.st!=='OK');
   const cashiers=[...new Set(c.sales.map(r=>r.cashier).filter(Boolean))];
-  return `<div class="pagehead"><div><h1>Sales log</h1><div class="sub">One row per cashier per day. Cash counted is what’s left after paying expenses from the register; register-paid expenses are added back automatically.</div></div><button class="btn pri" data-act="add" data-coll="sales">+ Add sales</button></div>
+  return `<div class="pagehead"><div><h1>Sales log</h1><div class="sub">One row per cashier per day. Cash out (expenses paid from the register) comes from the Expense Log and is added to Cash on hand to give Cash total. Card + EBT plus Cash total is the All total. Each Mon–Sun week gets a total row.</div></div><button class="btn pri" data-act="add" data-coll="sales">+ Add sales</button></div>
   <div class="bar">${yearSel('sales.y',F.y,true)}${monthSel('sales.m',F.m,true)}${selHtml('Cashier','sales.cashier',[['','All'],...cashiers],F.cashier)}${selHtml('Status','sales.st',[['','All'],['review','Needs review'],['ok','OK only']],F.st)}<label>Search<input type="search" data-ui="sales.q" value="${esc(F.q)}" placeholder="name, note…"></label></div>
-  <div class="grid g3" style="margin-bottom:12px"><div class="kpi"><div class="l">Gross sales (OK rows)</div><div class="v">${fm(r2(T.cash+T.card+T.ebt+T.un))}</div><div class="s">${ok.length} rows</div></div><div class="kpi"><div class="l">Cash sales</div><div class="v">${fm(r2(T.cash))}</div></div><div class="kpi"><div class="l">Card · EBT${hasUn?' · Combined':''}</div><div class="v" style="font-size:19px">${fm(r2(T.card))} · ${fm(r2(T.ebt))}${hasUn?' · '+fm(r2(T.un)):''}</div><div class="s">Card charge est. ${fm(r2(T.chg))}</div></div></div>
-  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Cashier</th><th class="n">Cash counted</th><th class="n">Card</th><th class="n">Card charge</th><th class="n">EBT</th>${hasUn?'<th class="n">Card+EBT</th>':''}<th class="n">Reg. expenses</th><th class="n">Cash sales</th>${anyBad?'<th>Status</th>':''}<th>Notes</th></tr></thead><tbody>
-  ${show.map(r=>`<tr class="click ${r.st!=='OK'?'miss':''}" data-act="edit" data-coll="sales" data-id="${r.id}"><td>${esc(fmtShort(r.date)||r.date||'—')}</td><td>${esc(r.cashier||'—')}</td><td class="n">${fm(r.cash)}</td><td class="n">${fm(r.card)}</td><td class="n mute">${fm(r.charge)}</td><td class="n">${fm(r.ebt)}</td>${hasUn?`<td class="n">${fm(r.un)}</td>`:''}<td class="n">${fm(r.reg)}</td><td class="n"><b>${fm(r.cashSales)}</b></td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}<td class="wrap small mute">${esc(r.note||'')}</td></tr>`).join('')}
+  <div class="grid g3" style="margin-bottom:12px"><div class="kpi"><div class="l">Gross sales (OK rows)</div><div class="v">${fm(r2(T.cash+T.card+T.ebt+T.un))}</div><div class="s">${ok.length} rows</div></div><div class="kpi"><div class="l">Cash sales</div><div class="v">${fm(r2(T.cash))}</div></div><div class="kpi"><div class="l">Card + EBT</div><div class="v">${fm(r2(T.card+T.ebt+T.un))}</div><div class="s">Card ${fm(r2(T.card))} · EBT ${fm(r2(T.ebt+T.un))} · charge est. ${fm(r2(T.chg))}</div></div></div>
+  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Cashier</th><th class="n">Cash out</th><th class="n">Cash on hand</th><th class="n">Cash total</th><th class="n">Card</th><th class="n">EBT</th><th class="n">Card + EBT</th><th class="n">All total</th><th class="n">Card charge</th>${anyBad?'<th>Status</th>':''}<th>Notes</th></tr></thead><tbody>
+  ${weekRowsHtml(show,r=>`<tr class="click ${r.st!=='OK'?'miss':''}" data-act="edit" data-coll="sales" data-id="${r.id}"><td>${esc(fmtShort(r.date)||r.date||'—')}</td><td>${esc(r.cashier||'—')}</td><td class="n">${fm(r.reg)}</td><td class="n">${fm(r.cash)}</td><td class="n"><b>${fm(r.cashSales)}</b></td><td class="n">${fm(r.card)}</td><td class="n">${fm(r.un!=null&&r.ebt==null?null:r.ebt)}</td><td class="n"><b>${fm(r.ce)}</b></td><td class="n"><b>${fm(r.all)}</b></td><td class="n mute">${fm(r.charge)}</td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}<td class="wrap small mute">${esc(r.note||'')}</td></tr>`,w=>{const g=c.sales.filter(r=>r.st==='OK'&&validDate(r.date)&&weekStart(r.date)===w&&(!F.cashier||r.cashier===F.cashier));if(!g.length)return'';const S=k=>fm(r2(sum(g.map(r=>r[k]))));return wkRow(w,`<td class="n">${S('reg')}</td><td class="n">${fm(r2(sum(g.map(r=>r.cash))))}</td><td class="n">${S('cashSales')}</td><td class="n">${S('card')}</td><td class="n">${fm(r2(sum(g.map(r=>(r.ebt||0)))))}</td><td class="n">${S('ce')}</td><td class="n">${S('all')}</td><td class="n">${S('charge')}</td>${anyBad?'<td></td>':''}<td></td>`,2)})}
   </tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="sales">Show ${Math.min(150,rows.length-show.length)} more (${rows.length-show.length} left)</button></div>`:''}`:empty('No sales entries match these filters.')}
   <div class="small mute" style="margin:10px 2px">Rows marked “ALL (archive)” are older daily totals imported from your spreadsheet (cashiers were not tracked separately). Duplicate date + cashier rows are held out of totals until corrected.</div>${fab('sales')}`;
 };
@@ -142,7 +146,7 @@ ACT.more_rows=d=>{UI[d.k].lim+=150;RESTORE_SCROLL=true;render()};
 /* ===== EXPENSES (log + review) ===== */
 function expenseReview(F,c){
   const mlist=F.m?[+F.m]:[1,2,3,4,5,6,7,8,9,10,11,12];
-  const accts=new Set([...bs().accounts,...Object.keys(DB.archive.acct),...c.exps.map(e=>e.account)].filter(Boolean));
+  const accts=new Set([...bs().accounts,...Object.keys(DB.archive.acct)].map(canon).concat(c.exps.map(e=>e.account)).filter(Boolean));
   const rows=[];
   for(const a of accts){
     if(F.acct&&a!==F.acct)continue;
@@ -158,7 +162,7 @@ function expenseReview(F,c){
 }
 VIEWS.expenses=()=>{
   const F=UI.exp,c=calc();
-  const accts=[...new Set([...bs().accounts,...c.exps.map(e=>e.account)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const accts=[...new Set([...bs().accounts.map(canon),...c.exps.map(e=>e.account)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const seg=`<div class="seg"><button class="${F.mode==='log'?'on':''}" data-act="expmode" data-m="log">Expense log</button><button class="${F.mode==='review'?'on':''}" data-act="expmode" data-m="review">Review by account</button></div>`;
   const head=`<div class="pagehead"><div><h1>Expenses</h1><div class="sub">Choose Cash Register if the money came out of the register. Use a negative amount for a refund.</div></div><button class="btn pri" data-act="add" data-coll="expenses">+ Add expense</button></div><div class="bar">${seg}</div>`;
   const filt=`<div class="bar">${yearSel('exp.y',F.y,true)}${monthSel('exp.m',F.m,true)}${selHtml('Account','exp.acct',[['','All accounts'],...accts],F.acct)}${F.mode==='log'?selHtml('Status','exp.st',[['','All'],['review','Needs review'],['ok','OK only']],F.st)+`<label>Search<input type="search" data-ui="exp.q" value="${esc(F.q)}" placeholder="vendor, note…"></label>`:''}</div>`;
@@ -170,19 +174,137 @@ VIEWS.expenses=()=>{
   let rows=logFilter(c.exps,F).filter(r=>!F.acct||r.account===F.acct).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'));
   const ok=rows.filter(r=>r.st==='OK');const show=rows.slice(0,F.lim);const anyBad=show.some(r=>r.st!=='OK');
   return head+filt+`<div class="grid g3" style="margin-bottom:12px"><div class="kpi"><div class="l">Logged total (OK)</div><div class="v">${fm(r2(sum(ok.map(r=>r.amount))))}</div><div class="s">${ok.length} purchases</div></div><div class="kpi"><div class="l">Paid from register</div><div class="v">${fm(r2(sum(ok.filter(r=>r.paid==='Cash Register').map(r=>r.amount))))}</div></div><div class="kpi"><div class="l">Needs review</div><div class="v">${rows.filter(r=>r.st&&r.st!=='OK').length}</div></div></div>
-  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Account</th><th class="n">Amount</th><th>Paid with</th><th>Cashier</th>${anyBad?'<th>Status</th>':''}<th>Notes</th></tr></thead><tbody>${show.map(r=>`<tr class="click ${r.st!=='OK'?'miss':''}" data-act="edit" data-coll="expenses" data-id="${r.id}"><td>${esc(fmtShort(r.date)||'—')}</td><td>${esc(r.account||'—')}</td><td class="n"><b>${fm(r.amount)}</b></td><td>${esc(r.paid||'')}</td><td>${esc(r.cashier||'')}</td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}<td class="wrap small mute">${esc(r.note||'')}</td></tr>`).join('')}</tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="exp">Show more (${rows.length-show.length} left)</button></div>`:''}`:empty('No expenses match these filters.')}
+  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Account</th><th class="n">Amount</th><th>Paid with</th><th>Cashier</th>${anyBad?'<th>Status</th>':''}<th>Notes</th></tr></thead><tbody>${weekRowsHtml(show,r=>`<tr class="click ${r.st!=='OK'?'miss':''}" data-act="edit" data-coll="expenses" data-id="${r.id}"><td>${esc(fmtShort(r.date)||'—')}</td><td>${esc(r.account||'—')}</td><td class="n"><b>${fm(r.amount)}</b></td><td>${esc(r.paid||'')}</td><td>${esc(r.cashier||'')}</td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}<td class="wrap small mute">${esc(r.note||'')}</td></tr>`,w=>{const g=c.exps.filter(r=>r.st==='OK'&&validDate(r.date)&&weekStart(r.date)===w&&(!F.acct||r.account===F.acct));if(!g.length)return'';return wkRow(w,`<td class="n">${fm(r2(sum(g.map(r=>r.amount))))}</td><td colspan="${anyBad?4:3}" class="small">Paid from register: ${fm(r2(sum(g.filter(r=>r.paid==='Cash Register').map(r=>r.amount))))}</td>`,2)})}</tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="exp">Show more (${rows.length-show.length} left)</button></div>`:''}`:empty('No expenses match these filters.')}
   <div class="small mute" style="margin:10px 2px">2026 totals before December come from your original monthly records and appear in “Review by account” and the Balance sheet. Individual purchases from December on are in this log.</div>${fab('expenses')}`;
 };
 ACT.expmode=d=>{UI.exp.mode=d.m;render()};
 
 /* ===== SHIFTS ===== */
-VIEWS.shifts=()=>{
+function shiftLog(){
   const F=UI.shifts,c=calc();
   let rows=logFilter(c.shifts,F).filter(r=>!F.emp||r.emp===F.emp).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999')||(a.emp||'').localeCompare(b.emp||''));
   const ok=rows.filter(r=>r.counted);const show=rows.slice(0,F.lim);const anyBad=show.some(r=>r.st!=='OK');
-  return `<div class="pagehead"><div><h1>Shift log</h1><div class="sub">One row per shift. Hourly rate is entered per shift so a future raise leaves earlier payroll intact. Hours and pay are calculated.</div></div><button class="btn pri" data-act="add" data-coll="shifts">+ Add shift</button></div>
+  return `<div class="pagehead"><div><h1>Shift log</h1><div class="sub">One row per shift. Hourly rate is entered per shift so a future raise leaves earlier payroll intact. Hours and pay are calculated.</div></div><button class="btn pri" data-act="add" data-coll="shifts">+ Add shift</button></div>${shiftTabs()}
   <div class="bar">${yearSel('shifts.y',F.y,true)}${monthSel('shifts.m',F.m,true)}${selHtml('Employee','shifts.emp',[['','All'],...bs().employees],F.emp)}${selHtml('Status','shifts.st',[['','All'],['review','Needs review'],['ok','OK only']],F.st)}</div>
   <div class="grid g3" style="margin-bottom:12px"><div class="kpi"><div class="l">Gross pay</div><div class="v">${fm(r2(sum(ok.map(r=>r.gross))))}</div><div class="s">${ok.length} shifts · ${fn(r2(sum(ok.map(r=>r.h))))} hours</div></div><div class="kpi"><div class="l">Deductions &amp; cash paid</div><div class="v">${fm(r2(sum(ok.map(r=>r.ded||0))))}</div></div><div class="kpi"><div class="l">Payout</div><div class="v">${fm(r2(sum(ok.map(r=>r.payout))))}</div></div></div>
-  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Employee</th><th>In</th><th>Out</th><th class="n">Hours</th><th class="n">Rate</th><th class="n">Gross</th><th class="n">Deduction</th><th class="n">Payout</th>${anyBad?'<th>Status</th>':''}</tr></thead><tbody>${show.map(r=>`<tr class="click ${!r.counted?'miss':''}" data-act="edit" data-coll="shifts" data-id="${r.id}"><td>${esc(fmtShort(r.date)||'—')}</td><td>${esc(r.emp||'—')}</td><td>${t12(r.in)}</td><td>${t12(r.out)}</td><td class="n">${fn(r.h)}</td><td class="n">${fm(r.rate)}</td><td class="n">${fm(r.gross)}</td><td class="n">${r.ded?fm(r.ded):''}</td><td class="n ${moneyCls(r.payout)}" ${r.adv?'title="Advance: the deduction is larger than this shift’s pay"':''}><b>${fm(r.payout)}</b></td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}</tr>`).join('')}</tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="shifts">Show more (${rows.length-show.length} left)</button></div>`:''}`:empty('No shifts match these filters.')}
+  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Employee</th><th>In</th><th>Out</th><th class="n">Hours</th><th class="n">Rate</th><th class="n">Gross</th><th class="n">Deduction</th><th class="n">Payout</th>${anyBad?'<th>Status</th>':''}</tr></thead><tbody>${weekRowsHtml(show,r=>`<tr class="click ${!r.counted?'miss':''}" data-act="edit" data-coll="shifts" data-id="${r.id}"><td>${esc(fmtShort(r.date)||'—')}</td><td>${esc(r.emp||'—')}${r.auto?'<span class="small mute"> · scheduled</span>':''}</td><td>${t12(r.in)}</td><td>${t12(r.out)}</td><td class="n">${fn(r.h)}</td><td class="n">${fm(r.rate)}</td><td class="n">${fm(r.gross)}</td><td class="n">${r.ded?fm(r.ded):''}</td><td class="n ${moneyCls(r.payout)}" ${r.adv?'title="Advance: the deduction is larger than this shift’s pay"':''}><b>${fm(r.payout)}</b></td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}</tr>`,w=>{const g=c.shifts.filter(r=>r.counted&&validDate(r.date)&&weekStart(r.date)===w&&(!F.emp||r.emp===F.emp));if(!g.length)return'';return wkRow(w,`<td class="n">${fn(r2(sum(g.map(r=>r.h))))}</td><td></td><td class="n">${fm(r2(sum(g.map(r=>r.gross))))}</td><td class="n">${fm(r2(sum(g.map(r=>r.ded||0))))}</td><td class="n"><b>${fm(r2(sum(g.map(r=>r.payout))))}</b></td>${anyBad?'<td></td>':''}`,4)})}</tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="shifts">Show more (${rows.length-show.length} left)</button></div>`:''}`:empty('No shifts match these filters.')}
   <div class="small mute" style="margin:10px 2px">Shifts from Oct 19 to Nov 29 are kept in your original records (see Payroll). When a deduction is larger than the shift’s pay (an advance or weekly deduction), the payout shows negative and is tagged “advance”.</div>${fab('shifts')}`;
+}
+
+/* ===== SHIFT SCHEDULE: default hours per person per weekday; shifts are filled in automatically ===== */
+const SEED_SCHEDULE={
+  'ABD ASSALAM':{rate:18,d:{1:[0,480],2:[0,480],3:[0,480],4:[0,480],5:[0,480],6:[0,360],0:[0,360]}},
+  'YASSER':{rate:19,all:[360,960]},
+  'AHMED':{rate:18,all:[960,0]},
+  'BASSAM':{rate:19.0476,all:[900,0]},
+  'CHARLIE SMITH':{rate:20,all:[360,960]},
+  'RAOUL':{rate:18,d:{1:[0,435],2:[0,435],3:[0,435],4:[0,435],5:[0,435],6:[0,600],0:[0,660]}}
 };
+const DAYORD=[1,2,3,4,5,6,0];
+function seedSchedule(){
+  const names=bs().employees||[];let n=0;
+  for(const e of names){const sd=SEED_SCHEDULE[e];if(!sd)continue;
+    for(let dw=0;dw<7;dw++){const t=sd.all||(sd.d&&sd.d[dw]);if(!t)continue;const id=`sch-${e}-${dw}`;
+      if(DB.schedule.some(r=>r.id===id))continue;DB.schedule.push({id,emp:e,dow:dw,in:t[0],out:t[1],rate:sd.rate,u:1});n++}}
+  return n;
+}
+let _genKey='';
+function genShifts(force){
+  if(!DB||!DB.schedule)return 0;
+  const today=todayISO();
+  const key=today+'|'+bs().employees.length+'|'+DB.schedule.length+'|'+DB.shifts.length+'|'+(bs().schedFrom||'');
+  if(!force&&key===_genKey)return 0;
+  let changed=seedSchedule();
+  if(!bs().schedFrom&&bs().employees.length){
+    const imp=live('shifts').filter(r=>r.imp);const last=(imp.length?imp:live('shifts')).map(r=>r.date).filter(validDate).sort().pop();
+    const from=last?addDays(last,1):today;
+    bs().schedFrom=from;bs().u=Date.now();changed++;
+  }
+  const from=bs().schedFrom;let made=0;
+  if(from){
+    const have=new Set(DB.shifts.map(r=>r.id));
+    const byKey=new Set(live('shifts').map(r=>r.emp+'|'+r.date));
+    const sch=live('schedule');
+    for(let d=from;d<=today;d=addDays(d,1)){
+      const dw=dObj(d).getDay();
+      for(const r of sch){if(r.dow!==dw)continue;
+        const id=`sch-${r.emp}-${d}`;if(have.has(id)||byKey.has(r.emp+'|'+d))continue;
+        DB.shifts.push({id,date:d,emp:r.emp,in:r.in,out:r.out,rate:r.rate,ded:0,hrs:null,note:'',auto:1,u:1});made++}
+    }
+  }
+  _genKey=key;
+  if(made||changed){const was=_genKey;touched();_genKey='';_genKey=today+'|'+bs().employees.length+'|'+DB.schedule.length+'|'+DB.shifts.length+'|'+(bs().schedFrom||'')}
+  return made;
+}
+FORM.schedule=rec=>{
+  const s=bs();
+  const fields=[{k:'emp',label:'Employee',t:'select',opts:s.employees,half:true},{k:'dow',label:'Day',t:'select',opts:DAYORD.map(i=>DOW[i]),half:true},
+    {k:'in',label:'Starts',t:'time',half:true},{k:'out',label:'Ends',t:'time',half:true},{k:'rate',label:'Rate / hr',t:'num'}];
+  const r=rec?{...rec,dow:DOW[rec.dow]}:{id:null,dow:UI.schedDow!=null?DOW[UI.schedDow]:'',emp:UI.schedEmp||''};
+  const lastRate=e=>{const x=live('schedule').find(q=>q.emp===e&&isNum(q.rate));return x?x.rate:null};
+  openForm({title:rec?'Edit scheduled shift':'Add scheduled shift',fields,rec:r,
+    preview:v=>{const h=shiftHours({in:v.in,out:v.out});return `<div><span>Hours</span><b>${isNum(h)?fn(h):'—'}</b></div><div><span>Pay per shift</span><b>${isNum(h)&&isNum(v.rate)?fm(r2(h*v.rate)):'—'}</b></div><div class="small mute">This is the default for every ${esc(v.dow||'chosen day')}. Shifts already logged are not changed.</div>`},
+    onChange:(v,k)=>{if(k==='emp'&&v.emp&&!isNum(v.rate)){const x=lastRate(v.emp);if(x!=null){v.rate=x;const el=document.getElementById('ff_rate');if(el)el.value=x}}},
+    onSave:v=>{const dw=DOW.indexOf(v.dow);if(!v.emp||dw<0||!isNum(v.in)||!isNum(v.out)||v.in===v.out||!isNum(v.rate)){toast('Choose an employee and day, set start and end times and a rate');return false}
+      if(rec&&(rec.emp!==v.emp||rec.dow!==dw))remove('schedule',rec.id);
+      upsert('schedule',{id:`sch-${v.emp}-${dw}`,emp:v.emp,dow:dw,in:v.in,out:v.out,rate:v.rate});toast('Saved');render()},
+    onDelete:rec?()=>{remove('schedule',rec.id);render()}:null});
+};
+const shiftTabs=()=>`<div class="bar"><div class="seg">${[['week','Week sheet'],['log','Shift log'],['sched','Schedule']].map(([m,t])=>`<button class="${UI.shifts.mode===m?'on':''}" data-act="shmode" data-m="${m}">${t}</button>`).join('')}</div></div>`;
+ACT.shmode=d=>{UI.shifts.mode=d.m;render()};
+ACT.shfill=()=>{const n=genShifts(true);toast(n?`Added ${n} shift${n>1?'s':''} from the schedule`:'Nothing missing: all scheduled shifts are already there');render()};
+ACT.schedcell=d=>{UI.schedEmp=d.e;UI.schedDow=+d.dow;const r=live('schedule').find(x=>x.emp===d.e&&x.dow===+d.dow);FORM.schedule(r||null)};
+ACT.wkgo=d=>{UI.shifts.wk=d.d==='today'?weekStart(todayISO()):addDays(UI.shifts.wk,+d.n);render()};
+const tshort=m=>{if(!isNum(m))return'';const h=Math.floor(m/60)%24,mm=m%60;return `${h%12||12}${mm?':'+p2(mm):''}${h<12?'a':'p'}`};
+function schedView(){
+  const emps=[...new Set([...bs().employees,...live('schedule').map(r=>r.emp)])];
+  const sch=live('schedule');
+  const rows=emps.map(e=>{
+    let wh=0,wp=0;
+    const cells=DAYORD.map(dw=>{const r=sch.find(x=>x.emp===e&&x.dow===dw);if(!r)return `<td class="schc off" data-act="schedcell" data-e="${esc(e)}" data-dow="${dw}"><span class="mute">off</span></td>`;
+      const h=shiftHours(r)||0;wh+=h;wp+=h*(r.rate||0);return `<td class="schc" data-act="schedcell" data-e="${esc(e)}" data-dow="${dw}"><b>${tshort(r.in)}–${tshort(r.out)}</b><div class="small mute">${fn(h)} h</div></td>`}).join('');
+    return `<tr><td><b>${esc(e)}</b><div class="small mute">${fm(r2(wp))} / week · ${fn(r2(wh))} h</div></td>${cells}</tr>`}).join('');
+  return `<div class="pagehead"><div><h1>Shift schedule</h1><div class="sub">Each person’s usual hours by weekday. Every day, the shifts that came due are added to the shift log automatically with these hours and rate, so you only type deductions. Tap a day to change it or set it to off.</div></div><button class="btn pri" data-act="shfill">Fill missing shifts now</button></div>${shiftTabs()}
+  ${emps.length?`<div class="tw"><table class="sched"><thead><tr><th>Employee</th>${DAYORD.map(i=>`<th>${DOW[i]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`:empty('Add employees in Settings first.')}
+  <div class="small mute" style="margin:10px 2px">Automatic shifts start on <b>${esc(fmtDate(bs().schedFrom)||'—')}</b> and are only added for days that have no shift yet for that person. Changing the schedule affects future days only. A shift you edit or delete stays that way. For Charlie the default is 6:00 AM – 4:00 PM. Raoul’s hours are his typical weekly pattern, adjust his actual hours in the Shift log when they differ.</div>`;
+}
+function weekSheet(){
+  const F=UI.shifts,c=calc(),w=F.wk,days=[0,1,2,3,4,5,6].map(i=>addDays(w,i));
+  const inWeek=c.shifts.filter(r=>validDate(r.date)&&weekStart(r.date)===w);
+  const emps=[...new Set([...inWeek.map(r=>r.emp),...live('schedule').map(r=>r.emp)].filter(Boolean))].filter(e=>inWeek.some(r=>r.emp===e)||bs().employees.includes(e));
+  const tot=e=>{const g=inWeek.filter(r=>r.emp===e&&r.counted);return {h:r2(sum(g.map(r=>r.h))),g:r2(sum(g.map(r=>r.gross))),d:r2(sum(g.map(r=>r.ded||0))),p:r2(sum(g.map(r=>r.payout)))}};
+  const rows=emps.map(e=>{const t=tot(e);
+    const cells=days.map(d=>{const r=inWeek.find(x=>x.emp===e&&x.date===d);const fut=d>todayISO();
+      return `<td class="wkc">${r?`<div class="small mute wkt">${r.in!=null?tshort(r.in)+'–'+tshort(r.out):''}<br>${isNum(r.h)?fn(r.h)+' h':''}</div>`:`<div class="small mute">${fut?'':'no shift'}</div>`}<input class="dedin" inputmode="decimal" autocomplete="off" data-ded="1" data-e="${esc(e)}" data-d="${d}" value="${r&&r.ded?esc((r.f&&r.f.ded&&num(r.f.ded)===r.ded)?r.f.ded:r.ded):''}" placeholder="0" ${fut?'disabled':''} aria-label="Deduction ${esc(e)} ${esc(fmtShort(d))}"></td>`}).join('');
+    return `<tr data-row="${esc(e)}"><td class="empc"><b>${esc(e)}</b></td>${cells}<td class="n" data-t="h">${fn(t.h)}</td><td class="n" data-t="g">${fm(t.g)}</td><td class="n" data-t="d">${fm(t.d)}</td><td class="n" data-t="p"><b>${fm(t.p)}</b></td></tr>`}).join('');
+  const T=emps.reduce((a,e)=>{const t=tot(e);return {h:a.h+t.h,g:a.g+t.g,d:a.d+t.d,p:a.p+t.p}},{h:0,g:0,d:0,p:0});
+  return `<div class="pagehead"><div><h1>Week sheet</h1><div class="sub">Hours and pay come from the schedule. Type each day’s deduction (formulas like =50+20 work). Pay is hours × rate minus the deduction.</div></div><button class="btn" data-act="shfill">Fill missing shifts</button></div>${shiftTabs()}
+  <div class="bar"><button class="btn" data-act="wkgo" data-n="-7" aria-label="Previous week">‹</button><b style="padding:0 6px">${esc(weekLabel(w))}, ${w.slice(0,4)}</b><button class="btn" data-act="wkgo" data-n="7" aria-label="Next week">›</button><button class="btn" data-act="wkgo" data-d="today">This week</button></div>
+  ${emps.length?`<div class="tw"><table class="wksheet"><thead><tr><th>Employee</th>${days.map(d=>`<th>${DOW[dObj(d).getDay()]} ${+d.slice(5,7)}/${+d.slice(8)}</th>`).join('')}<th class="n">Hours</th><th class="n">Gross</th><th class="n">Deductions</th><th class="n">Payout</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="8">Week total (Mon–Sun)</td><td class="n" data-tt="h">${fn(r2(T.h))}</td><td class="n" data-tt="g">${fm(r2(T.g))}</td><td class="n" data-tt="d">${fm(r2(T.d))}</td><td class="n" data-tt="p">${fm(r2(T.p))}</td></tr></tfoot></table></div>`:empty('No employees yet. Add names in Settings.')}
+  <div class="small mute" style="margin:10px 2px">Negative payout means the deduction (cash paid out) was larger than that week’s pay. Tap “Shift log” to edit a day’s times or rate.</div>${fab('shifts')}`;
+}
+document.addEventListener('change',e=>{
+  const el=e.target.closest&&e.target.closest('[data-ded]');if(!el)return;
+  const emp=el.dataset.e,date=el.dataset.d,raw=el.value.trim();
+  const v=raw===''?0:num(raw);
+  if(v==null){toast('Not a valid number or formula');el.value='';return}
+  let r=DB.shifts.find(x=>!x.d&&x.emp===emp&&x.date===date);
+  if(!r){
+    if(!v)return;
+    const sc=live('schedule').find(x=>x.emp===emp&&x.dow===dObj(date).getDay());
+    const rate=sc?sc.rate:(calc().shifts.filter(x=>x.emp===emp&&isNum(x.rate)).sort((a,b)=>b.date<a.date?-1:1)[0]||{}).rate;
+    r={id:uid('s'),date,emp,in:null,out:null,hrs:0,rate:rate||0,note:'',ded:0};
+  }
+  r={...r,ded:v};delete r.auto;
+  if(isFormula(raw))r.f={...(r.f||{}),ded:raw};else if(r.f){r.f={...r.f};delete r.f.ded;if(!Object.keys(r.f).length)delete r.f}
+  upsert('shifts',r);
+  const c=calc(),w=weekStart(date);const g=c.shifts.filter(x=>x.emp===emp&&x.counted&&weekStart(x.date)===w);
+  const row=document.querySelector(`tr[data-row="${CSS.escape(emp)}"]`);
+  const set=(sel,t)=>{const n=row&&row.querySelector(sel);if(n)n.innerHTML=t};
+  set('[data-t=h]',fn(r2(sum(g.map(x=>x.h)))));set('[data-t=g]',fm(r2(sum(g.map(x=>x.gross)))));set('[data-t=d]',fm(r2(sum(g.map(x=>x.ded||0)))));set('[data-t=p]',`<b>${fm(r2(sum(g.map(x=>x.payout))))}</b>`);
+  const all=c.shifts.filter(x=>x.counted&&weekStart(x.date)===w);
+  const T=(k,f,fmt)=>{const n=document.querySelector(`[data-tt=${k}]`);if(n)n.textContent=fmt(r2(sum(all.map(f))))};
+  T('h',x=>x.h,fn);T('g',x=>x.gross,fm);T('d',x=>x.ded||0,fm);T('p',x=>x.payout,fm);
+  el.value=v?(isFormula(raw)?raw:v):'';
+});
+VIEWS.shifts=()=>UI.shifts.mode==='week'?weekSheet():UI.shifts.mode==='sched'?schedView():shiftLog();

@@ -33,7 +33,7 @@ const counted=st=>st==='OK';
 function calc(){
   if(C)return C;
   const rate=bs().cardRate;
-  const exps=live('expenses').map(e=>({...e,st:expStatus(e)}));
+  const exps=live('expenses').map(e=>({...e,account:canon(e.account),st:expStatus(e)}));
   const regMap={};
   for(const e of exps)if(e.st==='OK'&&e.paid==='Cash Register'){const k=e.date+'|'+e.cashier;regMap[k]=(regMap[k]||0)+e.amount}
   const raw=live('sales');
@@ -45,7 +45,8 @@ function calc(){
     const logReg=regMap[k]||0;
     const reg=(s.regExp||0)+logReg;
     const cashSales=st==='OK'?r2((s.cash||0)+reg):null;
-    return {...s,st,reg:st==='OK'?r2(reg):null,cashSales,charge:isNum(s.card)?r2(s.card*rate):null,archive:ARCH_ROW(s)};
+    const ce=st==='OK'?r2((s.card||0)+(s.ebt||0)+(s.un||0)):null;
+    return {...s,st,reg:st==='OK'?r2(reg):null,cashSales,ce,all:st==='OK'?r2(cashSales+ce):null,charge:isNum(s.card)?r2(s.card*rate):null,archive:ARCH_ROW(s)};
   });
   const day={};  // date -> totals of OK rows
   for(const s of sales)if(s.st==='OK'){const d=day[s.date]||(day[s.date]={cash:0,card:0,ebt:0,un:0,n:0,cashiers:[]});d.cash+=s.cashSales;d.card+=s.card||0;d.ebt+=s.ebt||0;d.un+=s.un||0;d.n++;d.cashiers.push(s.cashier)}
@@ -80,7 +81,7 @@ function monthPayroll(y,m){
   return r2((hasArch?mm.payroll:0)+sum(logs.map(s=>s.gross)));
 }
 /* ---- expenses by account ---- */
-function archAcct(name,y,m){if(y!==DB.archive.year)return null;const a=DB.archive.acct[name];return a&&isNum(a[m-1])?a[m-1]:null}
+function archAcct(name,y,m){if(y!==DB.archive.year)return null;let t=null;for(const k of Object.keys(DB.archive.acct)){if(canon(k)!==name)continue;const a=DB.archive.acct[k];if(a&&isNum(a[m-1]))t=(t||0)+a[m-1]}return t==null?null:r2(t)}
 function acctMonth(name,y,m){
   const id=`${y}-${p2(m)}`;
   const l=calc().exps.filter(e=>e.st==='OK'&&e.account===name&&e.date.startsWith(id));
@@ -103,6 +104,6 @@ const BS_SECTIONS=[
 ];
 const BS_KNOWN=new Set(BS_SECTIONS.flatMap(s=>s.rows));
 function bsExtraAccounts(){
-  const names=new Set([...bs().accounts,...Object.keys(DB.archive.acct),...calc().exps.map(e=>e.account)]);
+  const names=new Set([...bs().accounts,...Object.keys(DB.archive.acct)].map(canon).concat(calc().exps.map(e=>e.account)));
   return [...names].filter(n=>n&&!BS_KNOWN.has(n)).sort((a,b)=>a.localeCompare(b));
 }

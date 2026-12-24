@@ -214,3 +214,20 @@ nav.side a .ic{color:var(--mute)}nav.side a.on .ic{color:var(--brand-ink)}
   .rogrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.rov{font-size:16px}.ros{font-size:12px}
   .sheet.big .chhd h2{font-size:16px}
 }
+
+/* formula entry */
+.calcv{font-size:12.5px;color:var(--brand);min-height:0;margin-top:3px;font-variant-numeric:tabular-nums}
+.calcv:empty{display:none}
+.keys{display:none;gap:6px;margin-top:6px}
+.keys button{flex:1;min-height:36px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;font-size:17px;font-weight:600}
+@media (pointer:coarse){.keys{display:flex}}
+.wk td{background:var(--brand-soft);font-weight:700;font-size:12.5px}
+
+/* shift schedule + week sheet */
+.sched td.schc{text-align:center;cursor:pointer;white-space:nowrap;min-width:84px}
+.sched td.off{opacity:.55}
+.sched td.schc:hover,.sched td.schc:focus{background:var(--brand-soft)}
+.wksheet td.wkc{min-width:64px;text-align:center;padding:5px 3px}.wksheet .wkt{line-height:1.25;white-space:nowrap;font-size:11.5px}.wksheet th,.wksheet td{padding-left:6px;padding-right:6px}
+.wksheet .dedin{width:58px;text-align:right;padding:6px 7px;min-height:34px;font-size:14px}
+.wksheet td.empc{white-space:nowrap}
+.wksheet tfoot td{font-weight:700}

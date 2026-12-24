@@ -23,7 +23,31 @@ const fmtShort=s=>validDate(s)?`${DOW[dObj(s).getDay()]} ${+s.slice(5,7)}/${+s.s
 const dow=s=>DOW[dObj(s).getDay()];
 const periodOf=day=>Math.min(4,Math.ceil(day/7));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const num=v=>{if(v===''||v==null)return null;const n=Number(String(v).replace(/[$,\s]/g,''));return isFinite(n)?n:null};
+/* safe calculator for number fields: + - * / ( ) with optional leading "="; no eval */
+function evalExpr(src){
+  let t=String(src).replace(/[$,\s]/g,'').replace(/×|x(?=[\d.(])/gi,'*').replace(/÷/g,'/').replace(/[−–—]/g,'-');
+  if(t[0]==='=')t=t.slice(1);
+  if(!t||!/^[0-9.+\-*/()]+$/.test(t))return null;
+  let i=0;const bad={};
+  const peek=()=>t[i];
+  function prim(){
+    if(peek()==='('){i++;const v=add();if(peek()!==')')throw bad;i++;return v}
+    const m=/^\d*\.?\d+|^\d+\.?/.exec(t.slice(i));if(!m)throw bad;i+=m[0].length;return parseFloat(m[0]);
+  }
+  function un(){if(peek()==='-'){i++;return -un()}if(peek()==='+'){i++;return un()}return prim()}
+  function mul(){let v=un();while(peek()==='*'||peek()==='/'){const o=t[i++];const r=un();if(o==='/'){if(r===0)throw bad;v/=r}else v*=r}return v}
+  function add(){let v=mul();while(peek()==='+'||peek()==='-'){const o=t[i++];const r=mul();v=o==='+'?v+r:v-r}return v}
+  try{const v=add();if(i!==t.length||!isFinite(v))return null;return Math.round(v*1e6)/1e6}catch(e){return null}
+}
+const isFormula=v=>typeof v==='string'&&/^\s*=|[0-9.)]\s*[+\-*/×÷x]\s*[-0-9.(]/i.test(v.trim())&&evalExpr(v)!=null;
+const num=v=>{if(v===''||v==null)return null;if(typeof v==='number')return isFinite(v)?v:null;const n=Number(String(v).replace(/[$,\s]/g,''));if(isFinite(n))return n;return evalExpr(v)};
+/* account name merges: short/duplicate name -> the one used on the balance sheet */
+const DEFAULT_ALIAS={'PEPSI':'PEPSI COLA','YEMEN CITY+':'YEMEN CITY PLUS / OMEGA','BILLBOARD':'BILL BOARD INC (ICE CREAM)','AZ METRO':'AZ METRO DISTRIBUTORS','ZAC ATTACK':'ZAC ATTACK (WISE)','ASN SNACKS':"ASN SNACKS INC (DRAKE'S)",'KNOCKROE (YOGURT)':'KNOCKROE INC (YOGURT)','COUNTRY DELIGHT':'COUNTRY DELIGHT (MILK)','PASTOR BAKERY':'PASTOR BAKERY (CAKES)','CARIBE':'CARIBE BEVERAGES','BOSS REV':'BOSS REVOLUTION (PHONE CARDS)','DEEJAYS':'DEEJAYS (PHONE ACCESSORIES)','MOHARAM':'SUPPLIES (MOHARAM)',"BAKER'S BEST":"BAKER'S BEST (COOKIES)"};
+const aliasMap=()=>(DB&&DB.settings&&DB.settings.alias)||DEFAULT_ALIAS;
+const canon=a=>{if(!a)return a;const m=aliasMap();const k=String(a).trim();const up=Object.keys(m).find(x=>x.toUpperCase()===k.toUpperCase());return up?m[up]:a};
+/* Monday-start weeks (Mon-Sun) */
+const weekStart=s=>{const d=dObj(s);return addDays(s,-((d.getDay()+6)%7))};
+const weekLabel=st=>{const e=addDays(st,6);const a=dObj(st),b=dObj(e);return `Week ${MON3[a.getMonth()]} ${a.getDate()} – ${a.getMonth()===b.getMonth()?'':MON3[b.getMonth()]+' '}${b.getDate()}`};
 const mins=t=>{if(!t)return null;const m=/^(\d{1,2}):(\d{2})/.exec(t);return m?(+m[1])*60+(+m[2]):null};
 const t24=m=>isNum(m)?`${p2(Math.floor(m/60)%24)}:${p2(m%60)}`:'';
 const t12=m=>{if(!isNum(m))return'';const h=Math.floor(m/60)%24,mm=m%60;return `${h%12||12}:${p2(mm)} ${h<12?'AM':'PM'}`};
@@ -41,7 +65,7 @@ const loadCfg=()=>{try{CFG=JSON.parse(localStorage.getItem('f918cfg')||'{}')}cat
 const saveCfg=()=>localStorage.setItem('f918cfg',JSON.stringify(CFG));
 
 /* ===== database ===== */
-const COLL=['sales','expenses','shifts','closeouts','lottery','bank','suppliers','contacts','deli','auction','monthly'];
+const COLL=['sales','expenses','shifts','closeouts','lottery','bank','schedule','suppliers','contacts','deli','auction','monthly'];
 let DB=null;
 function emptyDb(){const d={v:1,meta:{created:todayISO()},settings:{cardRate:0.04,employees:[],cashiers:[],accounts:[],paidWith:['Cash Register','Other cash','Card','Check','ACH','Other'],archiveCashier:'ALL (archive)',lotteryLabels:['Lottery A','Lottery B'],u:0},archive:{monthExp:{},acct:{},shifts:[],year:2026}};COLL.forEach(c=>d[c]=[]);return d}
 const live=c=>DB[c].filter(r=>!r.d);

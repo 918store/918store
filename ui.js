@@ -10,27 +10,29 @@ function openModal(html,onMount){
 function closeModal(){const m=$('#modal');if(m){m.classList.remove('open');m.innerHTML=''}}
 function confirmBox(msg,yes,label='Delete'){openModal(`<h2>${esc(msg)}</h2><div class="actions"><button class="btn" data-x="no">Cancel</button><button class="btn danger" data-x="yes">${esc(label)}</button></div>`,s=>{s.querySelector('[data-x=no]').onclick=closeModal;s.querySelector('[data-x=yes]').onclick=()=>{closeModal();yes()}})}
 
-function fieldHtml(f,v){
+function fieldHtml(f,v,ftxt){
   const val=v==null?'':v;let inner='';
   const id='ff_'+f.k;
   if(f.t==='select')inner=`<select id="${id}" data-k="${f.k}"><option value="">${esc(f.ph||'Choose…')}</option>${(f.opts||[]).map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
   else if(f.t==='account')inner=`<input id="${id}" data-k="${f.k}" type="text" list="dl_${f.k}" value="${esc(val)}" placeholder="${esc(f.ph||'Start typing…')}" autocomplete="off"><datalist id="dl_${f.k}">${(f.opts||[]).map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
   else if(f.t==='area')inner=`<textarea id="${id}" data-k="${f.k}">${esc(val)}</textarea>`;
   else if(f.t==='time')inner=`<input id="${id}" data-k="${f.k}" type="time" value="${esc(t24(v)||'')}">`;
-  else if(f.t==='num')inner=`<input id="${id}" data-k="${f.k}" type="text" inputmode="decimal" value="${isNum(v)?v:''}" placeholder="${esc(f.ph||'')}">`;
+  else if(f.t==='num'){const shown=ftxt&&num(ftxt)===v?ftxt:(isNum(v)?v:'');inner=`<input id="${id}" data-k="${f.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(shown)}" placeholder="${esc(f.ph||'')}"><div class="calcv" data-cv="${f.k}">${isFormula(String(shown))?'= '+(+num(shown).toFixed(4)):''}</div><div class="keys" data-keys="${f.k}">${['+','−','×','÷','(',')'].map(k=>`<button type="button" tabindex="-1" data-key="${k}">${k}</button>`).join('')}</div>`}
   else inner=`<input id="${id}" data-k="${f.k}" type="${f.t==='date'?'date':'text'}" value="${esc(val)}" placeholder="${esc(f.ph||'')}">`;
   return `<div class="f" data-fk="${f.k}"><label for="${id}">${esc(f.label)}</label>${inner}${f.hint?`<div class="hint">${esc(f.hint)}</div>`:''}</div>`;
 }
 function openForm(o){
   const rec=o.rec||{};const vals={...rec};
-  const body=()=>{let h='';const fs=o.fields.filter(f=>!f.show||f.show(vals));let i=0;while(i<fs.length){const f=fs[i];if(f.half&&fs[i+1]&&fs[i+1].half){h+=`<div class="frow">${fieldHtml(f,vals[f.k])}${fieldHtml(fs[i+1],vals[fs[i+1].k])}</div>`;i+=2}else{h+=fieldHtml(f,vals[f.k]);i++}}return h};
+  const body=()=>{let h='';const fs=o.fields.filter(f=>!f.show||f.show(vals));let i=0;while(i<fs.length){const f=fs[i];if(f.half&&fs[i+1]&&fs[i+1].half){h+=`<div class="frow">${fieldHtml(f,vals[f.k],(vals.f||{})[f.k])}${fieldHtml(fs[i+1],vals[fs[i+1].k],(vals.f||{})[fs[i+1].k])}</div>`;i+=2}else{h+=fieldHtml(f,vals[f.k],(vals.f||{})[f.k]);i++}}return h};
   const html=`<h2>${esc(o.title)}</h2><div id="fbody">${body()}</div><div id="fprev"></div><div class="actions">${o.onDelete?'<button class="btn danger" data-x="del">Delete</button>':''}<span class="sp"></span><button class="btn" data-x="cancel">Cancel</button><button class="btn pri" data-x="save">${esc(o.saveLabel||'Save')}</button></div>`;
   openModal(html,s=>{
-    const read=()=>{for(const f of o.fields){const el=s.querySelector(`[data-k="${f.k}"]`);if(!el)continue;let v=el.value;if(f.t==='num')v=num(v);else if(f.t==='time')v=mins(v);else if(f.t==='text'||f.t==='account'||f.t==='area'||f.t==='select'||f.t==='date')v=(v||'').trim();vals[f.k]=v}};
+    const read=()=>{for(const f of o.fields){const el=s.querySelector(`[data-k="${f.k}"]`);if(!el)continue;let v=el.value;if(f.t==='num'){const raw=v;v=num(raw);const F=vals.f=vals.f||{};if(isFormula(raw))F[f.k]=String(raw).trim();else delete F[f.k];if(!Object.keys(F).length)delete vals.f;const cv=s.querySelector(`[data-cv="${f.k}"]`);if(cv)cv.textContent=isFormula(raw)?'= '+(+v.toFixed(4)):(String(raw).trim()&&v==null?'Not a valid number or formula':'')}else if(f.t==='time')v=mins(v);else if(f.t==='text'||f.t==='account'||f.t==='area'||f.t==='select'||f.t==='date')v=(v||'').trim();vals[f.k]=v}};
     const prev=()=>{if(o.preview)s.querySelector('#fprev').innerHTML=`<div class="preview">${o.preview(vals)}</div>`};
     const rebuild=()=>{const active=document.activeElement&&document.activeElement.dataset.k;s.querySelector('#fbody').innerHTML=body();if(active){const el=s.querySelector(`[data-k="${active}"]`);if(el)el.focus()}};
     s.addEventListener('input',e=>{read();prev()});
     s.addEventListener('change',e=>{read();const ctl=o.fields.find(f=>f.k===e.target.dataset.k&&f.ctl);if(ctl){rebuild()}prev();if(o.onChange)o.onChange(vals,e.target.dataset.k)});
+    s.addEventListener('mousedown',e=>{if(e.target.closest('[data-key]'))e.preventDefault()});
+    s.addEventListener('click',e=>{const kb=e.target.closest('[data-key]');if(!kb)return;const k=kb.closest('[data-keys]').dataset.keys;const el=s.querySelector(`[data-k="${k}"]`);if(!el)return;const ch=kb.dataset.key==='−'?'-':kb.dataset.key==='×'?'*':kb.dataset.key==='÷'?'/':kb.dataset.key;const a=el.selectionStart==null?el.value.length:el.selectionStart,b=el.selectionEnd==null?a:el.selectionEnd;el.value=el.value.slice(0,a)+ch+el.value.slice(b);el.focus();try{el.setSelectionRange(a+1,a+1)}catch(x){}el.dispatchEvent(new Event('input',{bubbles:true}))});
     s.querySelector('[data-x=cancel]').onclick=closeModal;
     const del=s.querySelector('[data-x=del]');if(del)del.onclick=()=>confirmBox('Delete this entry?',()=>{o.onDelete();toast('Deleted')});
     s.querySelector('[data-x=save]').onclick=()=>{read();const r=o.onSave(vals);if(r===false)return;closeModal()};
@@ -46,10 +48,10 @@ const now=new Date();
 Object.assign(UI,{
   sales:{y:now.getFullYear(),m:now.getMonth()+1,cashier:'',st:'',q:'',lim:150},
   exp:{y:now.getFullYear(),m:now.getMonth()+1,acct:'',st:'',q:'',lim:150,mode:'log'},
-  shifts:{y:now.getFullYear(),m:now.getMonth()+1,emp:'',st:'',lim:150},
+  shifts:{y:now.getFullYear(),m:now.getMonth()+1,emp:'',st:'',lim:150,mode:'week',wk:weekStart(todayISO())},
   pay:{emp:'',y:now.getFullYear(),m:now.getMonth()+1,w:periodOf(now.getDate()),all:true},
   an:{y:now.getFullYear(),m:now.getMonth()+1,w:periodOf(now.getDate())},
-  bs:{y:now.getFullYear()},clo:{y:now.getFullYear(),m:now.getMonth()+1},lot:{y:now.getFullYear(),m:now.getMonth()+1},bank:{y:now.getFullYear(),m:now.getMonth()+1},
+  bs:{y:now.getFullYear()},clo:{y:now.getFullYear(),m:now.getMonth()+1},lot:{y:now.getFullYear(),m:now.getMonth()+1},
   cal:{y:now.getFullYear()},ref:{tab:'suppliers',q:''},arch:{sheet:0,q:''},calmonth:null
 });
 /* ===== icons (clean line icons, follow the text color) ===== */
@@ -65,7 +67,6 @@ const ROUTES=[
   {id:'balance',t:'Balance sheet',i:'balance'},
   {id:'register',t:'Register report',i:'register'},
   {id:'lottery',t:'Lottery',i:'lottery'},
-  {id:'bank',t:'Bank deposits',i:'bank'},
   {id:'calendar',t:'Calendar',i:'calendar'},
   {id:'reference',t:'Suppliers & costs',i:'reference'},
   {id:'archive',t:'Original sheets',i:'archive'},
@@ -74,7 +75,7 @@ const ROUTES=[
 const cur=()=>(location.hash.replace(/^#\/?/,'')||'today').split('?')[0];
 function navHtml(){
   const c=cur();
-  const side=ROUTES.map((r,i)=>`${i===4?'<div class="sep">Reports</div>':''}${i===7?'<div class="sep">Other logs</div>':''}${i===13?'<div class="sep"></div>':''}<a href="#/${r.id}" class="${c===r.id?'on':''}">${ic(r.i)}<span>${esc(r.t)}</span></a>`).join('');
+  const side=ROUTES.map((r,i)=>`${i===4?'<div class="sep">Reports</div>':''}${i===7?'<div class="sep">Other logs</div>':''}${i===12?'<div class="sep"></div>':''}<a href="#/${r.id}" class="${c===r.id?'on':''}">${ic(r.i)}<span>${esc(r.t)}</span></a>`).join('');
   const tabs=ROUTES.filter(r=>r.main).map(r=>`<a href="#/${r.id}" class="${c===r.id?'on':''}"><span class="i">${ic(r.i)}</span>${esc(r.t)}</a>`).join('')+`<a href="#" data-act="more" class="${ROUTES.filter(r=>!r.main).some(r=>r.id===c)?'on':''}"><span class="i">${ic('more')}</span>More</a>`;
   return {side,tabs};
 }
@@ -83,6 +84,7 @@ function shell(){
   setSync(SYNC.state,SYNC.msg);
 }
 function render(){
+  try{genShifts()}catch(e){console.error(e)}
   const c=cur();const r=ROUTES.find(x=>x.id===c)||ROUTES[0];
   const n=navHtml();const side=$('#side'),tabs=$('#tabs'),main=$('#main');if(!main)return;
   side.innerHTML=n.side;tabs.innerHTML=n.tabs;

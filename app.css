@@ -234,3 +234,11 @@ nav.side a .ic{color:var(--mute)}nav.side a.on .ic{color:var(--brand-ink)}
 
 .wkedit{display:block;width:100%;background:none;border:0;border-radius:6px;color:var(--mute);line-height:1.25;white-space:nowrap;font-size:11.5px;padding:3px 2px;cursor:pointer;text-decoration:underline dotted}
 .wkedit:hover,.wkedit:focus{background:var(--brand-soft);color:var(--ink)}
+
+.payday .paytbl{width:100%;border-collapse:collapse}
+.payday .paytbl td{padding:10px 6px;border-top:1px solid var(--line2)}
+.payday .pay{font-size:20px;font-weight:800;text-align:right;white-space:nowrap}
+.payday .pay.neg{color:var(--mute);font-weight:600}
+.payday tfoot td{border-top:2px solid var(--line);font-weight:800}
+.payday tfoot .pay{color:var(--brand)}
+@media print{body.printpay *{visibility:hidden}body.printpay #payday,body.printpay #payday *{visibility:visible}body.printpay #payday{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:0}body.printpay #payday .btn{display:none}}

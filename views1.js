@@ -255,6 +255,7 @@ ACT.shmode=d=>{UI.shifts.mode=d.m;render()};
 ACT.shfill=()=>{const n=genShifts(true);toast(n?`Added ${n} shift${n>1?'s':''} from the schedule`:'Nothing missing: all scheduled shifts are already there');render()};
 ACT.schedcell=d=>{UI.schedEmp=d.e;UI.schedDow=+d.dow;const r=live('schedule').find(x=>x.emp===d.e&&x.dow===+d.dow);FORM.schedule(r||null)};
 ACT.wkedit=d=>{const r=DB.shifts.find(x=>!x.d&&x.emp===d.e&&x.date===d.d);if(r)return FORM.shifts(r);const sc=live('schedule').find(x=>x.emp===d.e&&x.dow===dObj(d.d).getDay());FORM.shifts(null,{date:d.d,emp:d.e,...(sc?{in:sc.in,out:sc.out,rate:sc.rate}:{})})};
+ACT.printpay=()=>{document.body.classList.add('printpay');setTimeout(()=>{window.print();document.body.classList.remove('printpay')},50)};
 ACT.wkgo=d=>{UI.shifts.wk=d.d==='today'?weekStart(todayISO()):addDays(UI.shifts.wk,+d.n);render()};
 const tshort=m=>{if(!isNum(m))return'';const h=Math.floor(m/60)%24,mm=m%60;return `${h%12||12}${mm?':'+p2(mm):''}${h<12?'a':'p'}`};
 function schedView(){
@@ -281,6 +282,7 @@ function weekSheet(){
   const T=emps.reduce((a,e)=>{const t=tot(e);return {h:a.h+t.h,g:a.g+t.g,d:a.d+t.d,p:a.p+t.p}},{h:0,g:0,d:0,p:0});
   return `<div class="pagehead"><div><h1>Week sheet</h1><div class="sub">Hours and pay come from the schedule. Type each day’s deduction (formulas like =50+20 work). Someone late or out? Tap that day’s hours and change just that day. The schedule itself is not touched.</div></div><button class="btn" data-act="shfill">Fill missing shifts</button></div>${shiftTabs()}
   <div class="bar"><button class="btn" data-act="wkgo" data-n="-7" aria-label="Previous week">‹</button><b style="padding:0 6px">${esc(weekLabel(w))}, ${w.slice(0,4)}</b><button class="btn" data-act="wkgo" data-n="7" aria-label="Next week">›</button><button class="btn" data-act="wkgo" data-d="today">This week</button></div>
+  ${emps.length?`<div class="card payday" id="payday"><div class="hd"><h2>Payday: what to pay each person</h2><button class="btn sm" data-act="printpay">Print</button></div><div class="small mute csub">${esc(weekLabel(w))}, ${w.slice(0,4)} · hours × rate minus deductions already paid</div><table class="paytbl"><tbody>${emps.map(e=>{const t=tot(e);return `<tr><td><b>${esc(e)}</b><div class="small mute">${fn(t.h)} h · gross ${fm(t.g)}${t.d?' · already paid '+fm(t.d):''}</div></td><td class="n pay ${t.p<0?'neg':''}" data-pd="${esc(e)}">${t.p<0?'<span class="small">paid '+fm(-t.p)+' extra</span>':fm(t.p)}</td></tr>`}).join('')}</tbody><tfoot><tr><td>Total to pay (Mon–Sun)</td><td class="n pay" data-pdt="1">${fm(r2(emps.reduce((a,e)=>a+Math.max(0,tot(e).p),0)))}</td></tr></tfoot></table></div>`:''}
   ${emps.length?`<div class="tw"><table class="wksheet"><thead><tr><th>Employee</th>${days.map(d=>`<th>${DOW[dObj(d).getDay()]} ${+d.slice(5,7)}/${+d.slice(8)}</th>`).join('')}<th class="n">Hours</th><th class="n">Gross</th><th class="n">Deductions</th><th class="n">Payout</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="8">Week total (Mon–Sun)</td><td class="n" data-tt="h">${fn(r2(T.h))}</td><td class="n" data-tt="g">${fm(r2(T.g))}</td><td class="n" data-tt="d">${fm(r2(T.d))}</td><td class="n" data-tt="p">${fm(r2(T.p))}</td></tr></tfoot></table></div>`:empty('No employees yet. Add names in Settings.')}
   <div class="small mute" style="margin:10px 2px">Negative payout means the deduction (cash paid out) was larger than that week’s pay. Tap a day’s hours to change only that day (late arrival, left early, extra shift). Use Delete in that window if they did not work.</div>${fab('shifts')}`;
 }
@@ -305,6 +307,9 @@ document.addEventListener('change',e=>{
   set('[data-t=h]',fn(r2(sum(g.map(x=>x.h)))));set('[data-t=g]',fm(r2(sum(g.map(x=>x.gross)))));set('[data-t=d]',fm(r2(sum(g.map(x=>x.ded||0)))));set('[data-t=p]',`<b>${fm(r2(sum(g.map(x=>x.payout))))}</b>`);
   const all=c.shifts.filter(x=>x.counted&&weekStart(x.date)===w);
   const T=(k,f,fmt)=>{const n=document.querySelector(`[data-tt=${k}]`);if(n)n.textContent=fmt(r2(sum(all.map(f))))};
+  const owed=n=>{const x=g.reduce((a,r)=>a+(r.payout||0),0);return r2(x)};
+  const pd=document.querySelector(`[data-pd="${CSS.escape(emp)}"]`);if(pd){const t=owed();pd.classList.toggle('neg',t<0);pd.innerHTML=t<0?'<span class="small">paid '+fm(-t)+' extra</span>':fm(t)}
+  const pdt=document.querySelector('[data-pdt]');if(pdt){const per={};all.forEach(x=>{per[x.emp]=(per[x.emp]||0)+(x.payout||0)});pdt.textContent=fm(r2(Object.values(per).reduce((a,v)=>a+Math.max(0,v),0)))}
   T('h',x=>x.h,fn);T('g',x=>x.gross,fm);T('d',x=>x.ded||0,fm);T('p',x=>x.payout,fm);
   el.value=v?(isFormula(raw)?raw:v):'';
 });

@@ -197,7 +197,7 @@ const SEED_SCHEDULE={
   'YASSER':{rate:19,all:[360,960]},
   'AHMED':{rate:18,all:[960,0]},
   'BASSAM':{rate:19.0476,all:[900,0]},
-  'CHARLIE SMITH':{rate:20,all:[360,960]},
+  'CHARLIE':{rate:20,all:[360,960]},
   'RAOUL':{rate:18,d:{1:[0,435],2:[0,435],3:[0,435],4:[0,435],5:[0,435],6:[0,600],0:[0,660]}}
 };
 const DAYORD=[1,2,3,4,5,6,0];
@@ -208,9 +208,20 @@ function seedSchedule(){
       if(DB.schedule.some(r=>r.id===id))continue;DB.schedule.push({id,emp:e,dow:dw,in:t[0],out:t[1],rate:sd.rate,u:1});n++}}
   return n;
 }
+const EMP_RENAME={'CHARLIE SMITH':'CHARLIE'};
+const canonEmp=e=>EMP_RENAME[e]||e;
+function migrateNames(){
+  let n=0;
+  for(const r of DB.archive.shifts||[])if(EMP_RENAME[r.emp])r.emp=EMP_RENAME[r.emp];
+  for(const r of DB.shifts)if(!r.d&&EMP_RENAME[r.emp]){r.emp=EMP_RENAME[r.emp];r.u=Date.now();n++}
+  for(const r of [...DB.schedule])if(!r.d&&EMP_RENAME[r.emp]){const nid=`sch-${EMP_RENAME[r.emp]}-${r.dow}`;remove('schedule',r.id);if(!DB.schedule.some(x=>x.id===nid&&!x.d))DB.schedule.push({...r,id:nid,emp:EMP_RENAME[r.emp],u:Date.now()});n++}
+  const em=bs().employees;if(em.some(x=>EMP_RENAME[x])||new Set(em).size<em.length){bs().employees=[...new Set(em.map(canonEmp))];bs().u=Date.now();n++}
+  return n;
+}
 let _genKey='';
 function genShifts(force){
   if(!DB||!DB.schedule)return 0;
+  if(migrateNames())touched();
   const today=todayISO();
   const key=today+'|'+bs().employees.length+'|'+DB.schedule.length+'|'+DB.shifts.length+'|'+(bs().schedFrom||'');
   if(!force&&key===_genKey)return 0;
@@ -222,7 +233,7 @@ function genShifts(force){
   }
   const from=bs().schedFrom;let made=0;
   if(from){
-    const have=new Set(DB.shifts.map(r=>r.id));
+    const have=new Set(DB.shifts.map(r=>r.id.replace('CHARLIE SMITH','CHARLIE')));
     const byKey=new Set(live('shifts').map(r=>r.emp+'|'+r.date));
     const sch=live('schedule');
     for(let d=from;d<=today;d=addDays(d,1)){
@@ -252,6 +263,17 @@ FORM.schedule=rec=>{
 };
 const shiftTabs=()=>`<div class="bar"><div class="seg">${[['week','Week sheet'],['log','Shift log'],['sched','Schedule']].map(([m,t])=>`<button class="${UI.shifts.mode===m?'on':''}" data-act="shmode" data-m="${m}">${t}</button>`).join('')}</div></div>`;
 ACT.shmode=d=>{UI.shifts.mode=d.m;render()};
+ACT.addworker=()=>{
+  openForm({title:'Add worker',fields:[{k:'name',label:'Name',t:'text',hint:'Type it the way you want it shown, e.g. MARIA'},{k:'rate',label:'Rate / hr',t:'num',half:true},{k:'days',label:'Works',t:'select',opts:['Every day','Mon–Fri','Sat–Sun','Set the days later'],half:true},{k:'in',label:'Usual start',t:'time',half:true},{k:'out',label:'Usual end',t:'time',half:true}],rec:{days:'Every day'},
+    preview:v=>{const h=shiftHours({in:v.in,out:v.out});return `<div><span>Hours per shift</span><b>${isNum(h)?fn(h):'—'}</b></div><div><span>Pay per shift</span><b>${isNum(h)&&isNum(v.rate)?fm(r2(h*v.rate)):'—'}</b></div><div class="small mute">Shows up on the Week sheet, Payroll and the shift log. Shifts only start being added from today.</div>`},
+    onSave:v=>{const name=(v.name||'').trim().toUpperCase();if(!name||!isNum(v.rate)){toast('Enter a name and an hourly rate');return false}
+      if(bs().employees.some(e=>e.toUpperCase()===name)){toast('That name already exists');return false}
+      setSettings(x=>x.employees.push(name));
+      const d=v.days;if(d&&d!=='Set the days later'){if(!isNum(v.in)||!isNum(v.out)||v.in===v.out){toast('Worker added. Set start and end times to schedule shifts.');render();return}
+        const set=d==='Every day'?[0,1,2,3,4,5,6]:d==='Mon–Fri'?[1,2,3,4,5]:[0,6];
+        for(const dw of set)upsert('schedule',{id:`sch-${name}-${dw}`,emp:name,dow:dw,in:v.in,out:v.out,rate:v.rate})}
+      toast('Added '+name);render()}});
+};
 ACT.shfill=()=>{const n=genShifts(true);toast(n?`Added ${n} shift${n>1?'s':''} from the schedule`:'Nothing missing: all scheduled shifts are already there');render()};
 ACT.schedcell=d=>{UI.schedEmp=d.e;UI.schedDow=+d.dow;const r=live('schedule').find(x=>x.emp===d.e&&x.dow===+d.dow);FORM.schedule(r||null)};
 ACT.wkedit=d=>{const r=DB.shifts.find(x=>!x.d&&x.emp===d.e&&x.date===d.d);if(r)return FORM.shifts(r);const sc=live('schedule').find(x=>x.emp===d.e&&x.dow===dObj(d.d).getDay());FORM.shifts(null,{date:d.d,emp:d.e,...(sc?{in:sc.in,out:sc.out,rate:sc.rate}:{})})};
@@ -266,7 +288,7 @@ function schedView(){
     const cells=DAYORD.map(dw=>{const r=sch.find(x=>x.emp===e&&x.dow===dw);if(!r)return `<td class="schc off" data-act="schedcell" data-e="${esc(e)}" data-dow="${dw}"><span class="mute">off</span></td>`;
       const h=shiftHours(r)||0;wh+=h;wp+=h*(r.rate||0);return `<td class="schc" data-act="schedcell" data-e="${esc(e)}" data-dow="${dw}"><b>${tshort(r.in)}–${tshort(r.out)}</b><div class="small mute">${fn(h)} h</div></td>`}).join('');
     return `<tr><td><b>${esc(e)}</b><div class="small mute">${fm(r2(wp))} / week · ${fn(r2(wh))} h</div></td>${cells}</tr>`}).join('');
-  return `<div class="pagehead"><div><h1>Shift schedule</h1><div class="sub">Each person’s usual hours by weekday. Every day, the shifts that came due are added to the shift log automatically with these hours and rate, so you only type deductions. Tap a day to change it or set it to off.</div></div><button class="btn pri" data-act="shfill">Fill missing shifts now</button></div>${shiftTabs()}
+  return `<div class="pagehead"><div><h1>Shift schedule</h1><div class="sub">Each person’s usual hours by weekday. Every day, the shifts that came due are added to the shift log automatically with these hours and rate, so you only type deductions. Tap a day to change it or set it to off.</div></div><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="addworker">+ Add worker</button><button class="btn" data-act="shfill">Fill missing shifts now</button></span></div>${shiftTabs()}
   ${emps.length?`<div class="tw"><table class="sched"><thead><tr><th>Employee</th>${DAYORD.map(i=>`<th>${DOW[i]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`:empty('Add employees in Settings first.')}
   <div class="small mute" style="margin:10px 2px">Automatic shifts start on <b>${esc(fmtDate(bs().schedFrom)||'—')}</b> and are only added for days that have no shift yet for that person. Changing the schedule affects future days only. A shift you edit or delete stays that way. For Charlie the default is 6:00 AM – 4:00 PM. Raoul’s hours are his typical weekly pattern, adjust his actual hours in the Shift log when they differ.</div>`;
 }

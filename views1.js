@@ -35,14 +35,14 @@ FORM.expenses=rec=>{
     beforeSave:n=>{n.account=canon(n.account);if(n.paid!=='Cash Register')n.cashier=n.cashier||'';if(n.paid)CFG.lastPaid=n.paid;saveCfg();if(n.date)UI.date=n.date;
       if(n.account&&!s.accounts.map(canon).includes(n.account)){setSettings(x=>x.accounts.push(n.account));toast('Added new account: '+n.account)}}});
 };
-FORM.shifts=rec=>{
+FORM.shifts=(rec,dflt)=>{
   const s=bs();const emps=[...new Set([...s.employees,rec&&rec.emp].filter(Boolean))];
   const lastRate=e=>{const r=calc().shifts.filter(x=>x.emp===e&&isNum(x.rate)).sort((a,b)=>b.date<a.date?-1:1)[0];return r?r.rate:null};
   const fields=[{k:'date',label:'Shift date',t:'date',hint:'Use the date the shift started'},{k:'emp',label:'Employee',t:'select',opts:emps,hint:emps.length?'':'No employees yet. Add names in Settings → Names & accounts first.'},
     {k:'in',label:'Clock in',t:'time',half:true},{k:'out',label:'Clock out',t:'time',half:true},
     {k:'rate',label:'Rate / hr',t:'num',half:true,hint:'Entered per shift so a raise leaves earlier pay intact'},{k:'ded',label:'Deduction',t:'num',half:true,hint:'Amount withheld / advanced'},
     {k:'hrs',label:'Hours (only if no clock times)',t:'num'},{k:'note',label:'Notes',t:'area'}];
-  crud('shifts','shift',fields,rec,{date:UI.date},{
+  crud('shifts','shift',fields,rec,{date:UI.date,...(dflt||{})},{
     onChange:(v,k)=>{if(k==='emp'&&v.emp&&!isNum(v.rate)){const r=lastRate(v.emp);if(r!=null){v.rate=r;const el=document.getElementById('ff_rate');if(el)el.value=r}}},
     preview:v=>{const h=shiftHours(v);const g=isNum(h)&&isNum(v.rate)?r2(h*v.rate):null;return `<div><span>Hours</span><b>${isNum(h)?fn(h):'—'}</b></div><div><span>Gross pay</span><b>${fm(g,'—')}</b></div><div><span>Payout</span><b>${g==null?'—':fm(r2(g-(v.ded||0)))}</b></div><div class="small mute">Use 12:00 AM for midnight.</div>`},
     beforeSave:n=>{if(n.date)UI.date=n.date;if(!n.ded)n.ded=0;delete n.auto}});
@@ -254,6 +254,7 @@ const shiftTabs=()=>`<div class="bar"><div class="seg">${[['week','Week sheet'],
 ACT.shmode=d=>{UI.shifts.mode=d.m;render()};
 ACT.shfill=()=>{const n=genShifts(true);toast(n?`Added ${n} shift${n>1?'s':''} from the schedule`:'Nothing missing: all scheduled shifts are already there');render()};
 ACT.schedcell=d=>{UI.schedEmp=d.e;UI.schedDow=+d.dow;const r=live('schedule').find(x=>x.emp===d.e&&x.dow===+d.dow);FORM.schedule(r||null)};
+ACT.wkedit=d=>{const r=DB.shifts.find(x=>!x.d&&x.emp===d.e&&x.date===d.d);if(r)return FORM.shifts(r);const sc=live('schedule').find(x=>x.emp===d.e&&x.dow===dObj(d.d).getDay());FORM.shifts(null,{date:d.d,emp:d.e,...(sc?{in:sc.in,out:sc.out,rate:sc.rate}:{})})};
 ACT.wkgo=d=>{UI.shifts.wk=d.d==='today'?weekStart(todayISO()):addDays(UI.shifts.wk,+d.n);render()};
 const tshort=m=>{if(!isNum(m))return'';const h=Math.floor(m/60)%24,mm=m%60;return `${h%12||12}${mm?':'+p2(mm):''}${h<12?'a':'p'}`};
 function schedView(){
@@ -275,13 +276,13 @@ function weekSheet(){
   const tot=e=>{const g=inWeek.filter(r=>r.emp===e&&r.counted);return {h:r2(sum(g.map(r=>r.h))),g:r2(sum(g.map(r=>r.gross))),d:r2(sum(g.map(r=>r.ded||0))),p:r2(sum(g.map(r=>r.payout)))}};
   const rows=emps.map(e=>{const t=tot(e);
     const cells=days.map(d=>{const r=inWeek.find(x=>x.emp===e&&x.date===d);const fut=d>todayISO();
-      return `<td class="wkc">${r?`<div class="small mute wkt">${r.in!=null?tshort(r.in)+'–'+tshort(r.out):''}<br>${isNum(r.h)?fn(r.h)+' h':''}</div>`:`<div class="small mute">${fut?'':'no shift'}</div>`}<input class="dedin" inputmode="decimal" autocomplete="off" data-ded="1" data-e="${esc(e)}" data-d="${d}" value="${r&&r.ded?esc((r.f&&r.f.ded&&num(r.f.ded)===r.ded)?r.f.ded:r.ded):''}" placeholder="0" ${fut?'disabled':''} aria-label="Deduction ${esc(e)} ${esc(fmtShort(d))}"></td>`}).join('');
+      return `<td class="wkc">${r?`<button type="button" class="wkedit small" data-act="wkedit" data-e="${esc(e)}" data-d="${d}" title="Change this day's hours only">${r.in!=null?tshort(r.in)+'–'+tshort(r.out):'set hours'}<br>${isNum(r.h)?fn(r.h)+' h':''}</button>`:(fut?(()=>{const sc=live('schedule').find(x=>x.emp===e&&x.dow===dObj(d).getDay());return `<div class="small mute wkt">${sc?tshort(sc.in)+'–'+tshort(sc.out)+'<br>planned':'off'}</div>`})():`<button type="button" class="wkedit small" data-act="wkedit" data-e="${esc(e)}" data-d="${d}">+ add</button>`)}<input class="dedin" inputmode="decimal" autocomplete="off" data-ded="1" data-e="${esc(e)}" data-d="${d}" value="${r&&r.ded?esc((r.f&&r.f.ded&&num(r.f.ded)===r.ded)?r.f.ded:r.ded):''}" placeholder="0" ${fut?'disabled':''} aria-label="Deduction ${esc(e)} ${esc(fmtShort(d))}"></td>`}).join('');
     return `<tr data-row="${esc(e)}"><td class="empc"><b>${esc(e)}</b></td>${cells}<td class="n" data-t="h">${fn(t.h)}</td><td class="n" data-t="g">${fm(t.g)}</td><td class="n" data-t="d">${fm(t.d)}</td><td class="n" data-t="p"><b>${fm(t.p)}</b></td></tr>`}).join('');
   const T=emps.reduce((a,e)=>{const t=tot(e);return {h:a.h+t.h,g:a.g+t.g,d:a.d+t.d,p:a.p+t.p}},{h:0,g:0,d:0,p:0});
-  return `<div class="pagehead"><div><h1>Week sheet</h1><div class="sub">Hours and pay come from the schedule. Type each day’s deduction (formulas like =50+20 work). Pay is hours × rate minus the deduction.</div></div><button class="btn" data-act="shfill">Fill missing shifts</button></div>${shiftTabs()}
+  return `<div class="pagehead"><div><h1>Week sheet</h1><div class="sub">Hours and pay come from the schedule. Type each day’s deduction (formulas like =50+20 work). Someone late or out? Tap that day’s hours and change just that day. The schedule itself is not touched.</div></div><button class="btn" data-act="shfill">Fill missing shifts</button></div>${shiftTabs()}
   <div class="bar"><button class="btn" data-act="wkgo" data-n="-7" aria-label="Previous week">‹</button><b style="padding:0 6px">${esc(weekLabel(w))}, ${w.slice(0,4)}</b><button class="btn" data-act="wkgo" data-n="7" aria-label="Next week">›</button><button class="btn" data-act="wkgo" data-d="today">This week</button></div>
   ${emps.length?`<div class="tw"><table class="wksheet"><thead><tr><th>Employee</th>${days.map(d=>`<th>${DOW[dObj(d).getDay()]} ${+d.slice(5,7)}/${+d.slice(8)}</th>`).join('')}<th class="n">Hours</th><th class="n">Gross</th><th class="n">Deductions</th><th class="n">Payout</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="8">Week total (Mon–Sun)</td><td class="n" data-tt="h">${fn(r2(T.h))}</td><td class="n" data-tt="g">${fm(r2(T.g))}</td><td class="n" data-tt="d">${fm(r2(T.d))}</td><td class="n" data-tt="p">${fm(r2(T.p))}</td></tr></tfoot></table></div>`:empty('No employees yet. Add names in Settings.')}
-  <div class="small mute" style="margin:10px 2px">Negative payout means the deduction (cash paid out) was larger than that week’s pay. Tap “Shift log” to edit a day’s times or rate.</div>${fab('shifts')}`;
+  <div class="small mute" style="margin:10px 2px">Negative payout means the deduction (cash paid out) was larger than that week’s pay. Tap a day’s hours to change only that day (late arrival, left early, extra shift). Use Delete in that window if they did not work.</div>${fab('shifts')}`;
 }
 document.addEventListener('change',e=>{
   const el=e.target.closest&&e.target.closest('[data-ded]');if(!el)return;

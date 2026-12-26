@@ -48,7 +48,7 @@ const now=new Date();
 Object.assign(UI,{
   sales:{y:now.getFullYear(),m:now.getMonth()+1,cashier:'',st:'',q:'',lim:150},
   exp:{y:now.getFullYear(),m:now.getMonth()+1,acct:'',st:'',q:'',lim:150,mode:'log'},
-  shifts:{y:now.getFullYear(),m:now.getMonth()+1,emp:'',st:'',lim:150,mode:'week',wk:weekStart(todayISO())},
+  shifts:{y:now.getFullYear(),m:now.getMonth()+1,emp:'',st:'',lim:150,mode:'log',wk:weekStart(todayISO())},
   pay:{emp:'',y:now.getFullYear(),m:now.getMonth()+1,w:periodOf(now.getDate()),all:true},
   an:{y:now.getFullYear(),m:now.getMonth()+1,w:periodOf(now.getDate())},
   bs:{y:now.getFullYear()},clo:{y:now.getFullYear(),m:now.getMonth()+1},lot:{y:now.getFullYear(),m:now.getMonth()+1},

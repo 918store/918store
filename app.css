@@ -242,3 +242,36 @@ nav.side a .ic{color:var(--mute)}nav.side a.on .ic{color:var(--brand-ink)}
 .payday tfoot td{border-top:2px solid var(--line);font-weight:800}
 .payday tfoot .pay{color:var(--brand)}
 @media print{body.printpay *{visibility:hidden}body.printpay #payday,body.printpay #payday *{visibility:visible}body.printpay #payday{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:0}body.printpay #payday .btn{display:none}}
+
+/* week totals, spacing, labels */
+.wl{display:block;font-size:10.5px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.03em;margin-bottom:1px;white-space:nowrap}
+tr.gap td{border:0!important;background:transparent!important;padding:0!important}
+tr.gap:hover td{background:transparent!important}
+.wk td{vertical-align:bottom}
+.wk2 td{background:var(--brand-soft);padding-top:2px}
+.wcash{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end}
+.wcash>div{display:flex;flex-direction:column;min-width:0}
+.wcash .op{font-size:20px;font-weight:700;padding-bottom:6px;color:var(--mute)}
+.wcash b{font-size:16px}
+.wcash .wcin{width:110px}
+.wcash b.neg{color:var(--bad,#e07a7a)}
+.mobonly{display:none}
+@media (max-width:700px){
+  .mobonly{display:inline-flex}
+  body:not(.allcols) .hm{display:none!important}
+}
+.colbar{margin:0 0 8px}
+
+.zelle{margin-bottom:12px}
+.zelle .zbar{height:10px;border-radius:6px;background:var(--line2);overflow:hidden;margin:8px 0}
+.zelle .zbar span{display:block;height:100%;background:var(--brand)}
+.zelle.warn .zbar span{background:#eab14a}
+.zelle.bad .zbar span{background:#e07a7a}
+.zelle.bad{border-color:#e07a7a}
+.neg{color:#e07a7a}
+
+@media (max-width:700px){.tw th,.tw td{padding-left:6px;padding-right:6px}.tw table{font-size:13px}}
+@media (max-width:700px){.tw td:nth-child(2){white-space:normal}}
+@media (max-width:700px){.wk td:first-child{white-space:normal;min-width:0}tr.gap td{width:0}}
+@media (max-width:700px){.tw th{white-space:normal;line-height:1.15}}
+@media (max-width:700px){.wl{white-space:normal;line-height:1.1}}

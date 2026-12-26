@@ -65,9 +65,9 @@ const loadCfg=()=>{try{CFG=JSON.parse(localStorage.getItem('f918cfg')||'{}')}cat
 const saveCfg=()=>localStorage.setItem('f918cfg',JSON.stringify(CFG));
 
 /* ===== database ===== */
-const COLL=['sales','expenses','shifts','closeouts','lottery','bank','schedule','suppliers','contacts','deli','auction','monthly'];
+const COLL=['sales','expenses','shifts','closeouts','lottery','bank','schedule','weekcash','suppliers','contacts','deli','auction','monthly'];
 let DB=null;
-function emptyDb(){const d={v:1,meta:{created:todayISO()},settings:{cardRate:0.04,employees:[],cashiers:[],accounts:[],paidWith:['Cash Register','Other cash','Card','Check','ACH','Other'],archiveCashier:'ALL (archive)',lotteryLabels:['Lottery A','Lottery B'],u:0},archive:{monthExp:{},acct:{},shifts:[],year:2026}};COLL.forEach(c=>d[c]=[]);return d}
+function emptyDb(){const d={v:1,meta:{created:todayISO()},settings:{cardRate:0.04,employees:[],cashiers:[],accounts:[],paidWith:['Cash Register','Other cash','Card','Check','ACH','Zelle','Other'],zelleLimit:10000,archiveCashier:'ALL (archive)',lotteryLabels:['Lottery A','Lottery B'],u:0},archive:{monthExp:{},acct:{},shifts:[],year:2026}};COLL.forEach(c=>d[c]=[]);return d}
 const live=c=>DB[c].filter(r=>!r.d);
 let _saveT=null;
 function save(){clearTimeout(_saveT);_saveT=setTimeout(()=>kv.set('db',DB),250)}

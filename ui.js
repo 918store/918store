@@ -90,6 +90,8 @@ function render(){
   side.innerHTML=n.side;tabs.innerHTML=n.tabs;
   const scrollY=window.scrollY;
   main.innerHTML=(VIEWS[r.id]||VIEWS.today)();
+  document.body.classList.toggle('allcols',!!CFG.allcols);
+  if(main.querySelector('.hm')){const tw=main.querySelector('.tw');if(tw)tw.insertAdjacentHTML('beforebegin',`<div class="mobonly colbar"><button class="btn sm" data-act="cols">${CFG.allcols?'Show fewer columns':'Show all columns (scroll sideways)'}</button></div>`)}
   const af=AFTER[r.id];if(af)af();
   document.title=r.t+' · 918 Freeman';
   if(RESTORE_SCROLL){window.scrollTo(0,scrollY);RESTORE_SCROLL=false}

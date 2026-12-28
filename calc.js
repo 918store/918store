@@ -26,6 +26,7 @@ function shiftStatus(s){
   const h=shiftHours(s);
   if(!validDate(s.date)||!s.emp||!isNum(s.rate)||(!isNum(s.hrs)&&(!isNum(s.in)||!isNum(s.out))))return'Missing entry';
   if(!isNum(s.hrs)&&s.in===s.out)return'Check equal in/out times';
+  if(s.dmode==='Cash Register'&&s.ded>0&&!s.cashier)return'Choose the cashier';
   return'OK';
 }
 const counted=st=>st==='OK';
@@ -36,6 +37,7 @@ function calc(){
   const exps=live('expenses').map(e=>({...e,account:canon(e.account),st:expStatus(e)}));
   const regMap={};
   for(const e of exps)if(e.st==='OK'&&e.paid==='Cash Register'){const k=e.date+'|'+e.cashier;regMap[k]=(regMap[k]||0)+e.amount}
+  for(const sh of live('shifts'))if(sh.dmode==='Cash Register'&&sh.ded>0&&sh.cashier&&validDate(sh.date)&&shiftStatus(sh)==='OK'){const k=sh.date+'|'+sh.cashier;regMap[k]=(regMap[k]||0)+sh.ded}
   const raw=live('sales');
   const dupCnt={};
   for(const s of raw)if(validDate(s.date)&&s.cashier){const k=s.date+'|'+s.cashier;dupCnt[k]=(dupCnt[k]||0)+1}

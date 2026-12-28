@@ -10,8 +10,15 @@ function openModal(html,onMount){
 function closeModal(){const m=$('#modal');if(m){m.classList.remove('open');m.innerHTML=''}}
 function confirmBox(msg,yes,label='Delete'){openModal(`<h2>${esc(msg)}</h2><div class="actions"><button class="btn" data-x="no">Cancel</button><button class="btn danger" data-x="yes">${esc(label)}</button></div>`,s=>{s.querySelector('[data-x=no]').onclick=closeModal;s.querySelector('[data-x=yes]').onclick=()=>{closeModal();yes()}})}
 
+const coWho=kind=>kind==='pay'?(bs().employees||[]):[...new Set((bs().cashAccounts||[]).map(canon))];
+function coHtml(list,key){
+  return (list||[]).map((l,i)=>{const opts=coWho(l.kind);const who=l.who&&!opts.includes(l.who)?[l.who,...opts]:opts;const shown=l.f&&num(l.f)===l.amt?l.f:(isNum(l.amt)?l.amt:'');const id=`co_amt_${i}`;
+    return `<div class="coline" data-i="${i}"><select data-co="kind" aria-label="Type"><option value="exp" ${l.kind!=='pay'?'selected':''}>Cash-paid expense</option><option value="pay" ${l.kind==='pay'?'selected':''}>Payroll deduction</option></select><select data-co="who" aria-label="${l.kind==='pay'?'Worker':'Expense'}"><option value="">${l.kind==='pay'?'Choose worker…':'Choose expense…'}</option>${who.map(o=>`<option ${o===l.who?'selected':''}>${esc(o)}</option>`).join('')}</select><input id="${id}" data-co="amt" type="text" inputmode="decimal" autocomplete="off" placeholder="Amount" value="${esc(shown)}"><button type="button" class="btn sm" data-co-del="${i}" aria-label="Remove this cash out">✕</button><div class="calcv" data-co-cv>${isFormula(String(shown))?'= '+(+num(shown).toFixed(4)):''}</div><div class="keys" data-keysfor="${id}">${['+','−','×','÷','(',')'].map(k=>`<button type="button" tabindex="-1" data-key="${k}">${k}</button>`).join('')}</div></div>`}).join('')+`<button type="button" class="btn" data-co-add="1" style="margin-top:6px">+ Add another cash out</button>`;
+}
+function readCO(root){return [...root.querySelectorAll('.coline')].map(el=>{const raw=el.querySelector('[data-co=amt]').value;const amt=num(raw);const cv=el.querySelector('[data-co-cv]');if(cv)cv.textContent=isFormula(raw)?'= '+(+amt.toFixed(4)):(raw.trim()&&amt==null?'Not a valid number or formula':'');const l={kind:el.querySelector('[data-co=kind]').value==='pay'?'pay':'exp',who:el.querySelector('[data-co=who]').value,amt:amt};if(isFormula(raw))l.f=raw.trim();return l})}
 function fieldHtml(f,v,ftxt){
   const val=v==null?'':v;let inner='';
+  if(f.t==='cashouts'){const list=Array.isArray(v)?v:[];return `<div class="f"><label>${esc(f.label)}</label>${f.hint?`<div class="hint">${esc(f.hint)}</div>`:''}<div id="co_wrap" data-cokey="${f.k}">${coHtml(list,f.k)}</div></div>`}
   const id='ff_'+f.k;
   if(f.t==='select')inner=`<select id="${id}" data-k="${f.k}"><option value="">${esc(f.ph||'Choose…')}</option>${(f.opts||[]).map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
   else if(f.t==='account')inner=`<input id="${id}" data-k="${f.k}" type="text" list="dl_${f.k}" value="${esc(val)}" placeholder="${esc(f.ph||'Start typing…')}" autocomplete="off"><datalist id="dl_${f.k}">${(f.opts||[]).map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
@@ -26,13 +33,19 @@ function openForm(o){
   const body=()=>{let h='';const fs=o.fields.filter(f=>!f.show||f.show(vals));let i=0;while(i<fs.length){const f=fs[i];if(f.half&&fs[i+1]&&fs[i+1].half){h+=`<div class="frow">${fieldHtml(f,vals[f.k],(vals.f||{})[f.k])}${fieldHtml(fs[i+1],vals[fs[i+1].k],(vals.f||{})[fs[i+1].k])}</div>`;i+=2}else{h+=fieldHtml(f,vals[f.k],(vals.f||{})[f.k]);i++}}return h};
   const html=`<h2>${esc(o.title)}</h2><div id="fbody">${body()}</div><div id="fprev"></div><div class="actions">${o.onDelete?'<button class="btn danger" data-x="del">Delete</button>':''}<span class="sp"></span><button class="btn" data-x="cancel">Cancel</button><button class="btn pri" data-x="save">${esc(o.saveLabel||'Save')}</button></div>`;
   openModal(html,s=>{
-    const read=()=>{for(const f of o.fields){const el=s.querySelector(`[data-k="${f.k}"]`);if(!el)continue;let v=el.value;if(f.t==='num'){const raw=v;v=num(raw);const F=vals.f=vals.f||{};if(isFormula(raw))F[f.k]=String(raw).trim();else delete F[f.k];if(!Object.keys(F).length)delete vals.f;const cv=s.querySelector(`[data-cv="${f.k}"]`);if(cv)cv.textContent=isFormula(raw)?'= '+(+v.toFixed(4)):(String(raw).trim()&&v==null?'Not a valid number or formula':'')}else if(f.t==='time')v=mins(v);else if(f.t==='text'||f.t==='account'||f.t==='area'||f.t==='select'||f.t==='date')v=(v||'').trim();vals[f.k]=v}};
+    const read=()=>{for(const f of o.fields){if(f.t==='cashouts'){const w=s.querySelector('#co_wrap');if(w)vals[f.k]=readCO(w);continue}const el=s.querySelector(`[data-k="${f.k}"]`);if(!el)continue;let v=el.value;if(f.t==='num'){const raw=v;v=num(raw);const F=vals.f=vals.f||{};if(isFormula(raw))F[f.k]=String(raw).trim();else delete F[f.k];if(!Object.keys(F).length)delete vals.f;const cv=s.querySelector(`[data-cv="${f.k}"]`);if(cv)cv.textContent=isFormula(raw)?'= '+(+v.toFixed(4)):(String(raw).trim()&&v==null?'Not a valid number or formula':'')}else if(f.t==='time')v=mins(v);else if(f.t==='text'||f.t==='account'||f.t==='area'||f.t==='select'||f.t==='date')v=(v||'').trim();vals[f.k]=v}};
     const prev=()=>{if(o.preview)s.querySelector('#fprev').innerHTML=`<div class="preview">${o.preview(vals)}</div>`};
     const rebuild=()=>{const active=document.activeElement&&document.activeElement.dataset.k;s.querySelector('#fbody').innerHTML=body();if(active){const el=s.querySelector(`[data-k="${active}"]`);if(el)el.focus()}};
     s.addEventListener('input',e=>{read();prev()});
     s.addEventListener('change',e=>{read();const ctl=o.fields.find(f=>f.k===e.target.dataset.k&&f.ctl);if(ctl){rebuild()}prev();if(o.onChange)o.onChange(vals,e.target.dataset.k)});
+    s.addEventListener('click',e=>{
+      const w=s.querySelector('#co_wrap');if(!w)return;const key=w.dataset.cokey;
+      if(e.target.closest('[data-co-add]')){read();vals[key]=[...(vals[key]||[]),{kind:'exp',who:'',amt:null}];w.innerHTML=coHtml(vals[key],key);prev();const ins=w.querySelectorAll('.coline');const last=ins[ins.length-1];if(last)last.querySelector('select').focus()}
+      const d=e.target.closest('[data-co-del]');if(d){read();vals[key].splice(+d.dataset.coDel,1);w.innerHTML=coHtml(vals[key],key);prev()}
+    });
+    s.addEventListener('change',e=>{const k=e.target.closest&&e.target.closest('[data-co=kind]');if(!k)return;const w=s.querySelector('#co_wrap');read();const key=w.dataset.cokey;const i=+k.closest('.coline').dataset.i;vals[key][i].who='';w.innerHTML=coHtml(vals[key],key);prev()});
     s.addEventListener('mousedown',e=>{if(e.target.closest('[data-key]'))e.preventDefault()});
-    s.addEventListener('click',e=>{const kb=e.target.closest('[data-key]');if(!kb)return;const k=kb.closest('[data-keys]').dataset.keys;const el=s.querySelector(`[data-k="${k}"]`);if(!el)return;const ch=kb.dataset.key==='−'?'-':kb.dataset.key==='×'?'*':kb.dataset.key==='÷'?'/':kb.dataset.key;const a=el.selectionStart==null?el.value.length:el.selectionStart,b=el.selectionEnd==null?a:el.selectionEnd;el.value=el.value.slice(0,a)+ch+el.value.slice(b);el.focus();try{el.setSelectionRange(a+1,a+1)}catch(x){}el.dispatchEvent(new Event('input',{bubbles:true}))});
+    s.addEventListener('click',e=>{const kb=e.target.closest('[data-key]');if(!kb)return;const kc=kb.closest('[data-keys],[data-keysfor]');const el=kc.dataset.keysfor?s.querySelector('#'+kc.dataset.keysfor):s.querySelector(`[data-k="${kc.dataset.keys}"]`);if(!el)return;const ch=kb.dataset.key==='−'?'-':kb.dataset.key==='×'?'*':kb.dataset.key==='÷'?'/':kb.dataset.key;const a=el.selectionStart==null?el.value.length:el.selectionStart,b=el.selectionEnd==null?a:el.selectionEnd;el.value=el.value.slice(0,a)+ch+el.value.slice(b);el.focus();try{el.setSelectionRange(a+1,a+1)}catch(x){}el.dispatchEvent(new Event('input',{bubbles:true}))});
     s.querySelector('[data-x=cancel]').onclick=closeModal;
     const del=s.querySelector('[data-x=del]');if(del)del.onclick=()=>confirmBox('Delete this entry?',()=>{o.onDelete();toast('Deleted')});
     s.querySelector('[data-x=save]').onclick=()=>{read();const r=o.onSave(vals);if(r===false)return;closeModal()};
@@ -116,6 +129,7 @@ document.addEventListener('change',e=>{
   const t=e.target.closest('[data-ui]');
   if(t){const path=t.dataset.ui.split('.');let o=UI;for(let i=0;i<path.length-1;i++)o=o[path[i]];let v=t.value;if(t.dataset.type==='int')v=v===''?'':+v;o[path[path.length-1]]=v;RESTORE_SCROLL=true;if(t.dataset.reset){const r=t.dataset.reset.split('.');UI[r[0]][r[1]]=+r[2]||r[2]}render()}
 });
+ACT.clearday=d=>{const path=d.p.split('.');UI[path[0]][path[1]]='';RESTORE_SCROLL=true;render()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('#modal.open'))closeModal();if(e.key==='Enter'&&e.target.matches('[data-ui][type=search]')){e.target.blur()}});
 ACT.goto=d=>{location.hash='#/'+d.to};
 ACT.sync=()=>{if(!ghReady()){location.hash='#/settings';return}syncNow(true)};
@@ -127,6 +141,7 @@ ACT.close=closeModal;
 /* ===== small view helpers ===== */
 const yearList=()=>{const ys=new Set([now.getFullYear(),now.getFullYear()+1,2025,2026,2027]);for(const c of ['sales','expenses','shifts'])for(const r of live(c))if(validDate(r.date))ys.add(+r.date.slice(0,4));return[...ys].sort()};
 const selHtml=(label,path,opts,val,extra='')=>`<label>${esc(label)}<select data-ui="${path}" ${extra}>${opts.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return`<option value="${esc(v)}" ${String(v)===String(val)?'selected':''}>${esc(t)}</option>`}).join('')}</select></label>`;
+const dayInput=(path,val)=>`<label>Look up a date<span style="display:flex;gap:4px"><input type="date" data-ui="${path}" value="${esc(val||'')}">${val?`<button type="button" class="btn sm" data-act="clearday" data-p="${path}" aria-label="Clear date">Clear</button>`:''}</span></label>`;
 const yearSel=(path,val,all=false)=>selHtml('Year',path,[...(all?[['','All years']]:[]),...yearList().map(y=>[y,y])],val,'data-type="int"');
 const monthSel=(path,val,all=false)=>selHtml('Month',path,[...(all?[['','All months']]:[]),...MONTHS.map((m,i)=>[i+1,m])],val,'data-type="int"');
 const inRange=(d,y,m)=>validDate(d)&&(!y||+d.slice(0,4)===+y)&&(!m||+d.slice(5,7)===+m);

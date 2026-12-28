@@ -1,4 +1,4 @@
-const APP_VER='Dec 25 · update 10';
+const APP_VER='Dec 25 · update 12';
 'use strict';
 /* ===== helpers ===== */
 const $=(s,e=document)=>e.querySelector(s);
@@ -48,6 +48,7 @@ const aliasMap=()=>(DB&&DB.settings&&DB.settings.alias)||DEFAULT_ALIAS;
 const canon=a=>{if(!a)return a;const m=aliasMap();const k=String(a).trim();const up=Object.keys(m).find(x=>x.toUpperCase()===k.toUpperCase());return up?m[up]:a};
 /* Monday-start weeks (Mon-Sun) */
 const weekStart=s=>{const d=dObj(s);return addDays(s,-((d.getDay()+6)%7))};
+const weekStartSun=s=>addDays(s,-dObj(s).getDay());
 const weekLabel=st=>{const e=addDays(st,6);const a=dObj(st),b=dObj(e);return `Week ${MON3[a.getMonth()]} ${a.getDate()} – ${a.getMonth()===b.getMonth()?'':MON3[b.getMonth()]+' '}${b.getDate()}`};
 const mins=t=>{if(!t)return null;const m=/^(\d{1,2}):(\d{2})/.exec(t);return m?(+m[1])*60+(+m[2]):null};
 const t24=m=>isNum(m)?`${p2(Math.floor(m/60)%24)}:${p2(m%60)}`:'';

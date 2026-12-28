@@ -275,3 +275,23 @@ tr.gap:hover td{background:transparent!important}
 @media (max-width:700px){.wk td:first-child{white-space:normal;min-width:0}tr.gap td{width:0}}
 @media (max-width:700px){.tw th{white-space:normal;line-height:1.15}}
 @media (max-width:700px){.wl{white-space:normal;line-height:1.1}}
+
+/* three distinct totals: cash total (amber), card+EBT total (blue), all total (violet) */
+:root{--t-cash:rgba(224,158,40,.20);--t-ce:rgba(70,140,230,.18);--t-all:rgba(150,100,230,.22);--t-cash-i:#b3750f;--t-ce-i:#2a6fc4;--t-all-i:#7547c4}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--t-cash-i:#f0bb62;--t-ce-i:#7db5f5;--t-all-i:#c3a2f5}}
+:root[data-theme=green],:root[data-theme=blue]{--t-cash-i:#f0bb62;--t-ce-i:#7db5f5;--t-all-i:#c3a2f5}
+.wk td.tcash{background:var(--t-cash)!important}
+.wk td.tce{background:var(--t-ce)!important}
+.wk td.tall{background:var(--t-all)!important;font-weight:800}
+td.ccash b{color:var(--t-cash-i)}td.cce b{color:var(--t-ce-i)}td.call b{color:var(--t-all-i)}
+
+.coline{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;align-items:center}
+.coline .btn{justify-self:end}
+.coline .calcv,.coline .keys{grid-column:1/-1}
+.coline select,.coline input{min-width:0;width:100%}
+
+.ogweek td.ccash2{background:var(--t-cash);font-weight:700}
+.ogweek td.cce2{background:var(--t-ce);font-weight:700}
+.ogweek td.call2{background:var(--t-all);font-weight:800}
+.ogweek tr.wtot td{border-top:2px solid var(--line);font-weight:700}
+.ogweek tfoot td.ccash2,.ogweek tfoot td.cce2,.ogweek tfoot td.call2{font-weight:800}

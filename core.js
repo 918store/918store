@@ -1,4 +1,4 @@
-const APP_VER='Dec 25 · update 22';
+const APP_VER='Dec 29 · update 24';
 'use strict';
 /* ===== helpers ===== */
 const $=(s,e=document)=>e.querySelector(s);

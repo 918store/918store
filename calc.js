@@ -45,7 +45,8 @@ function calc(){
     const k=s.date+'|'+s.cashier;
     const st=saleStatus(s,dupCnt[k]>1);
     const logReg=regMap[k]||0;
-    const reg=(s.regExp||0)+logReg;
+    /* a sheet-imported row's cash out is the same money as any register-paid expense logged for that cashier and day, so take the larger, never both */
+    const reg=(s.imp||/^k?[sehl]\d{5}$/.test(s.id))?Math.max(s.regExp||0,logReg):(s.regExp||0)+logReg;
     const cashSales=st==='OK'?r2((s.cash||0)+reg):null;
     const ce=st==='OK'?r2((s.card||0)+(s.ebt||0)+(s.un||0)):null;
     return {...s,st,reg:st==='OK'?r2(reg):null,cashSales,ce,all:st==='OK'?r2(cashSales+ce):null,charge:isNum(s.card)?r2(s.card*rate):null,archive:ARCH_ROW(s)};

@@ -84,10 +84,13 @@ ACT.loadupdate=()=>pickFile('.json,application/json',txt=>{
     j.shifts.forEach(r=>{if(!kH.has(canonEmp(r.emp)+'|'+r.date))P.add.shifts.push(r)});P.keep.shifts=typedH.length;
     return P};
   const P=plan(),nA=Object.values(P.add).reduce((a,l)=>a+l.length,0);
-  openModal(`<h2>Fill in from the new sheet?</h2>${j.archive?'<p class="small">This also loads every month before December itemized (expenses by date) and refreshes the balance sheet and payroll totals from the new workbook.</p>':''}<p class="small">Nothing you typed in the app is removed. The sheet only adds what is missing, and repeats of something already entered are skipped.</p><p class="small">Will add: <b>${P.add.sales.length}</b> sales rows, <b>${P.add.expenses.length}</b> expenses, <b>${P.add.shifts.length}</b> shifts, <b>${P.add.lottery.length}</b> lottery rows.<br>Kept as you entered them: ${P.keep.sales} sales, ${P.keep.expenses} expenses, ${P.keep.shifts} shifts, ${P.keep.lottery} lottery.</p><p class="small mute">Rows that came from the earlier sheet import are refreshed with the new sheet's values. A backup downloads first.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn pri" data-x="r">Back up and fill in</button></div>`,s=>{
+  openModal(`<h2>Fill in from the new sheet?</h2>${j.archive?'<p class="small">This also loads every month before December itemized (expenses by date) and refreshes the balance sheet and payroll totals from the new workbook.</p>':''}<p class="small">Nothing you typed in the app is removed. The sheet only adds what is missing, and repeats of something already entered are skipped.</p><p class="small">Will add: <b>${P.add.sales.length}</b> sales rows, <b>${P.add.expenses.length}</b> expenses, <b>${P.add.shifts.length}</b> shifts, <b>${P.add.lottery.length}</b> lottery rows.<br>Kept as you entered them: ${P.keep.sales} sales, ${P.keep.expenses} expenses, ${P.keep.shifts} shifts, ${P.keep.lottery} lottery.</p><p class="small mute">Rows that came from the earlier sheet import are refreshed with the new sheet's values. A backup downloads first.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn danger" data-x="f">Replace with sheet only</button><button class="btn pri" data-x="r">Back up and fill in</button></div><p class="small mute">"Replace with sheet only" erases every sales, expense, shift and lottery entry in the app, including ones you typed, and uses the sheet's instead. Your settings and other logs stay. A backup downloads first.</p>`,s=>{
     s.querySelector('[data-x=c]').onclick=closeModal;
-    s.querySelector('[data-x=r]').onclick=()=>{
-      fileDownload(`918-freeman-backup-before-merge-${todayISO()}.json`,JSON.stringify(DB));
+    s.querySelector('[data-x=f]').onclick=()=>go(true);
+    s.querySelector('[data-x=r]').onclick=()=>go(false);
+    const go=full=>{
+      fileDownload(`918-freeman-backup-before-${full?'sheet-replace':'merge'}-${todayISO()}.json`,JSON.stringify(DB));
+      if(full)for(const c of ['sales','expenses','shifts','lottery']){P.tomb[c]=live(c).map(r=>r.id);P.add[c]=j[c].slice()}
       for(const c of ['sales','expenses','shifts','lottery']){
         const dead=new Set(P.tomb[c]);DB[c]=DB[c].map(r=>dead.has(r.id)&&!r.d?{id:r.id,d:1,u:t}:r);
         for(const r of P.add[c]){const x={...r,u:t};const i=DB[c].findIndex(y=>y.id===x.id);if(i>=0)DB[c][i]=x;else DB[c].push(x)}}
@@ -96,7 +99,7 @@ ACT.loadupdate=()=>pickFile('.json,application/json',txt=>{
       (j.monthly||[]).forEach(m=>{const i=DB.monthly.findIndex(y=>y.id===m.id);const x={...m,u:t};if(i>=0)DB.monthly[i]=x;else DB.monthly.push(x)});
       if(j.alias){bs().alias=bs().alias||{};Object.assign(bs().alias,j.alias)}
       bs().u=t;DB.meta=DB.meta||{};DB.meta.sheetUpdate=j.stamp||todayISO();
-      migrateNames();closeModal();touched();toast('Filled in from the sheet');genShifts(true);render()};
+      migrateNames();closeModal();touched();toast(full?'Replaced with the sheet':'Filled in from the sheet');genShifts(true);render()};
   });
 });
 ACT.importData=()=>pickFile('.json,application/json',txt=>{

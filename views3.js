@@ -38,7 +38,7 @@ VIEWS.settings=()=>{
     <div class="frow"><div class="f"><label>Zelle monthly limit ($)</label><input type="text" inputmode="decimal" id="o_zl" value="${isNum(s.zelleLimit)?s.zelleLimit:10000}"></div></div>
     <div class="frow"><div class="f"><label>Card charge rate (%)</label><input type="text" inputmode="decimal" id="o_rate" value="${+(s.cardRate*100).toFixed(3)}"></div><div class="f"><label>Lottery column names</label><div class="frow"><input type="text" id="o_l1" value="${esc(s.lotteryLabels[0])}"><input type="text" id="o_l2" value="${esc(s.lotteryLabels[1])}"></div></div></div>
     <div class="actions"><button class="btn pri" data-act="saveLists">Save names & options</button></div></div>
-  <div class="card"><h2>Backup</h2><p class="small mute">Download a copy of everything on this device, or load a backup/starter file.</p><div class="actions" style="justify-content:flex-start"><button class="btn" data-act="exportData">Download backup</button><button class="btn" data-act="importData">Load a data file…</button><button class="btn" data-act="loadarch">Load original-sheets file…</button></div></div>
+  <div class="card"><h2>Backup</h2><p class="small mute">Download a copy of everything on this device, or load a backup/starter file.</p><div class="actions" style="justify-content:flex-start"><button class="btn" data-act="exportData">Download backup</button><button class="btn" data-act="importData">Load a data file…</button><button class="btn" data-act="loadupdate">Load sheet update…</button><button class="btn" data-act="loadarch">Load original-sheets file…</button></div></div>
   <div class="card"><h2>This device</h2><div class="small" style="margin-bottom:6px">App version: <b>${APP_VER}</b> (if this is older than your latest upload, hard refresh or wait a few minutes for GitHub Pages)</div><div class="small mute">${DB.sales.length} sales rows · ${DB.expenses.length} expenses · ${DB.shifts.length} shifts · ${DB.lottery.length} lottery days</div>${ghReady()?'<div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn danger" data-act="resetDevice">Clear this device and re-download from GitHub</button><div class="small mute" style="flex-basis:100%">Use this only if this device looks out of date. Everything is re-downloaded from your private GitHub repo.</div></div>':'<div class="small mute" style="margin-top:8px">Connect GitHub above to keep this device in sync. Until then, data lives only on this device, so use <b>Download backup</b> regularly.</div>'}</div>`;
 };
 ACT.saveGh=async()=>{
@@ -59,6 +59,23 @@ ACT.saveLists=()=>{
   toast('Saved');render();
 };
 ACT.exportData=()=>{fileDownload(`918-freeman-backup-${todayISO()}.json`,JSON.stringify(DB));toast('Backup downloaded')};
+ACT.loadUpdate=()=>pickFile('.json,application/json',txt=>{
+  let j;try{j=JSON.parse(txt);if(j.kind!=='sheet-update'||!j.sales)throw 0}catch(e){toast('That is not a sheet-update file','err');return}
+  const e=j.shiftsEnd,n=k=>live(k).length;
+  openModal(`<h2>Replace entries with the new sheet?</h2><p class="small">This removes every current sales row, expense and lottery entry, plus all shifts up to ${esc(fmtShort(e))}, and loads the new sheet instead: ${j.sales.length} sales rows, ${j.expenses.length} expenses, ${j.shifts.length} shifts, ${j.lottery.length} lottery rows. Anything you typed in the app for those logs will be replaced. Settings, the schedule and the weekly Paid-to-workers boxes are kept. A backup of your current data downloads first.</p><p class="small mute">Now on this device: ${n('sales')} sales, ${n('expenses')} expenses, ${n('shifts')} shifts, ${n('lottery')} lottery.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn danger" data-x="r">Back up and replace</button></div>`,s=>{
+    s.querySelector('[data-x=c]').onclick=closeModal;
+    s.querySelector('[data-x=r]').onclick=()=>{
+      fileDownload(`918-freeman-backup-before-update-${todayISO()}.json`,JSON.stringify(DB));
+      const t=Date.now();
+      for(const c of ['sales','expenses','lottery','closeouts'])DB[c]=DB[c].map(r=>r.d?r:{id:r.id,d:1,u:t});
+      DB.shifts=DB.shifts.map(r=>r.d||(validDate(r.date)&&r.date>e)?r:{id:r.id,d:1,u:t});
+      for(const c of ['sales','expenses','shifts','lottery'])for(const r of j[c]){const x={...r,u:t};const i=DB[c].findIndex(y=>y.id===x.id);if(i>=0)DB[c][i]=x;else DB[c].push(x)}
+      const a=new Set(bs().accounts||[]);(j.accounts||[]).forEach(x=>{if(!a.has(x))bs().accounts.push(x)});
+      bs().schedFrom=addDays(e,1);bs().u=t;
+      DB.meta=DB.meta||{};DB.meta.sheetUpdate=j.stamp||todayISO();
+      migrateNames();closeModal();touched();toast('Sheet update loaded');genShifts(true);render()};
+  });
+});
 ACT.importData=()=>pickFile('.json,application/json',txt=>{
   let j;try{j=JSON.parse(txt);if(!j.sales||!j.settings)throw 0}catch(e){toast('That is not a store data file','err');return}
   openModal(`<h2>Load this file?</h2><p class="small">${j.sales.length} sales rows, ${(j.expenses||[]).length} expenses, ${(j.shifts||[]).length} shifts.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn" data-x="m">Merge with current data</button><button class="btn danger" data-x="r">Replace current data</button></div>`,s=>{

@@ -1,4 +1,4 @@
-const APP_VER='Dec 25 · update 18';
+const APP_VER='Dec 25 · update 21';
 'use strict';
 /* ===== helpers ===== */
 const $=(s,e=document)=>e.querySelector(s);
@@ -81,7 +81,7 @@ function mergeDb(a,b){
   const out={...b,...a};
   for(const c of COLL){const m=new Map();for(const r of (b[c]||[]))m.set(r.id,r);for(const r of (a[c]||[])){const o=m.get(r.id);if(!o||(r.u||0)>=(o.u||0))m.set(r.id,r)}out[c]=[...m.values()]}
   out.settings=((a.settings&&a.settings.u)||0)>=((b.settings&&b.settings.u)||0)?(a.settings||b.settings):b.settings;
-  out.archive=b.archive||a.archive;
+  out.archive=((a.archiveV||0)>(b.archiveV||0)&&a.archive)?a.archive:(b.archive||a.archive);out.archiveV=Math.max(a.archiveV||0,b.archiveV||0);
   return out;
 }
 function snapshot(d){const o={...d};for(const c of COLL)o[c]=[...d[c]].sort((x,y)=>x.id<y.id?-1:x.id>y.id?1:0);return JSON.stringify(o)}

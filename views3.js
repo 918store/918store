@@ -61,19 +61,42 @@ ACT.saveLists=()=>{
 ACT.exportData=()=>{fileDownload(`918-freeman-backup-${todayISO()}.json`,JSON.stringify(DB));toast('Backup downloaded')};
 ACT.loadupdate=()=>pickFile('.json,application/json',txt=>{
   let j;try{j=JSON.parse(txt);if(j.kind!=='sheet-update'||!j.sales)throw 0}catch(e){toast('That is not a sheet-update file','err');return}
-  const e=j.shiftsEnd,n=k=>live(k).length;
-  openModal(`<h2>Replace entries with the new sheet?</h2><p class="small">This removes every current sales row, expense and lottery entry, plus all shifts up to ${esc(fmtShort(e))}, and loads the new sheet instead: ${j.sales.length} sales rows, ${j.expenses.length} expenses, ${j.shifts.length} shifts, ${j.lottery.length} lottery rows. Anything you typed in the app for those logs will be replaced. Settings, the schedule and the weekly Paid-to-workers boxes are kept. A backup of your current data downloads first.</p><p class="small mute">Now on this device: ${n('sales')} sales, ${n('expenses')} expenses, ${n('shifts')} shifts, ${n('lottery')} lottery.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn danger" data-x="r">Back up and replace</button></div>`,s=>{
+  const t=Date.now(),e=j.shiftsEnd,IMP=r=>r.imp||/^k?[sehl]\d{5}$/.test(r.id),nc=c=>(c||'').toUpperCase().replace(' ASSALAM','').trim();
+  const plan=()=>{
+    const P={tomb:{sales:[],expenses:[],shifts:[],lottery:[]},add:{sales:[],expenses:[],shifts:[],lottery:[]},keep:{}};
+    /* sales: typed rows win; sheet fills the rest */
+    const typedS=live('sales').filter(r=>!IMP(r)),kS=new Set(typedS.map(r=>r.date+'|'+nc(r.cashier)));
+    live('sales').filter(IMP).forEach(r=>P.tomb.sales.push(r.id));
+    j.sales.forEach(r=>{if(!kS.has(r.date+'|'+nc(r.cashier)))P.add.sales.push(r)});P.keep.sales=typedS.length;
+    /* lottery */
+    const typedL=live('lottery').filter(r=>!IMP(r)),kL=new Set(typedL.map(r=>r.date));
+    live('lottery').filter(IMP).forEach(r=>P.tomb.lottery.push(r.id));
+    j.lottery.forEach(r=>{if(!kL.has(r.date))P.add.lottery.push(r)});P.keep.lottery=typedL.length;
+    /* expenses: a sheet line matching a typed one (same account, amount within $1, date within 2 days) is a repeat and is skipped */
+    const typedE=live('expenses').filter(r=>!IMP(r)),used=new Set(),D=x=>Date.parse(x+'T12:00:00Z')/864e5;
+    live('expenses').filter(IMP).forEach(r=>P.tomb.expenses.push(r.id));
+    const left=j.expenses.slice();
+    for(const [td,ta] of [[0,0.015],[0,1],[2,1]]){for(let k=left.length-1;k>=0;k--){const x=left[k];const tdd=x.bill?40:td;const i=typedE.findIndex((o,n)=>!used.has(n)&&canon(o.account)===canon(x.account)&&Math.abs(D(o.date)-D(x.date))<=tdd&&Math.abs((o.amount||0)-x.amount)<=ta);if(i>=0){used.add(i);left.splice(k,1)}}}
+    P.add.expenses=left;P.keep.expenses=typedE.length;
+    /* shifts */
+    const typedH=live('shifts').filter(r=>!IMP(r)&&!r.auto),kH=new Set(typedH.filter(r=>!r.id.startsWith('co-')).map(r=>canonEmp(r.emp)+'|'+r.date));
+    live('shifts').filter(r=>IMP(r)||(r.auto&&r.date<=e)).forEach(r=>P.tomb.shifts.push(r.id));
+    j.shifts.forEach(r=>{if(!kH.has(canonEmp(r.emp)+'|'+r.date))P.add.shifts.push(r)});P.keep.shifts=typedH.length;
+    return P};
+  const P=plan(),nA=Object.values(P.add).reduce((a,l)=>a+l.length,0);
+  openModal(`<h2>Fill in from the new sheet?</h2>${j.archive?'<p class="small">This also loads every month before December itemized (expenses by date) and refreshes the balance sheet and payroll totals from the new workbook.</p>':''}<p class="small">Nothing you typed in the app is removed. The sheet only adds what is missing, and repeats of something already entered are skipped.</p><p class="small">Will add: <b>${P.add.sales.length}</b> sales rows, <b>${P.add.expenses.length}</b> expenses, <b>${P.add.shifts.length}</b> shifts, <b>${P.add.lottery.length}</b> lottery rows.<br>Kept as you entered them: ${P.keep.sales} sales, ${P.keep.expenses} expenses, ${P.keep.shifts} shifts, ${P.keep.lottery} lottery.</p><p class="small mute">Rows that came from the earlier sheet import are refreshed with the new sheet's values. A backup downloads first.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn pri" data-x="r">Back up and fill in</button></div>`,s=>{
     s.querySelector('[data-x=c]').onclick=closeModal;
     s.querySelector('[data-x=r]').onclick=()=>{
-      fileDownload(`918-freeman-backup-before-update-${todayISO()}.json`,JSON.stringify(DB));
-      const t=Date.now();
-      for(const c of ['sales','expenses','lottery','closeouts'])DB[c]=DB[c].map(r=>r.d?r:{id:r.id,d:1,u:t});
-      DB.shifts=DB.shifts.map(r=>r.d||(validDate(r.date)&&r.date>e)?r:{id:r.id,d:1,u:t});
-      for(const c of ['sales','expenses','shifts','lottery'])for(const r of j[c]){const x={...r,u:t};const i=DB[c].findIndex(y=>y.id===x.id);if(i>=0)DB[c][i]=x;else DB[c].push(x)}
+      fileDownload(`918-freeman-backup-before-merge-${todayISO()}.json`,JSON.stringify(DB));
+      for(const c of ['sales','expenses','shifts','lottery']){
+        const dead=new Set(P.tomb[c]);DB[c]=DB[c].map(r=>dead.has(r.id)&&!r.d?{id:r.id,d:1,u:t}:r);
+        for(const r of P.add[c]){const x={...r,u:t};const i=DB[c].findIndex(y=>y.id===x.id);if(i>=0)DB[c][i]=x;else DB[c].push(x)}}
       const a=new Set(bs().accounts||[]);(j.accounts||[]).forEach(x=>{if(!a.has(x))bs().accounts.push(x)});
-      bs().schedFrom=addDays(e,1);bs().u=t;
-      DB.meta=DB.meta||{};DB.meta.sheetUpdate=j.stamp||todayISO();
-      migrateNames();closeModal();touched();toast('Sheet update loaded');genShifts(true);render()};
+      if(j.archive){DB.archive={...j.archive,shifts:(DB.archive&&DB.archive.shifts)||j.archive.shifts};DB.archiveV=j.archiveV||t}
+      (j.monthly||[]).forEach(m=>{const i=DB.monthly.findIndex(y=>y.id===m.id);const x={...m,u:t};if(i>=0)DB.monthly[i]=x;else DB.monthly.push(x)});
+      if(j.alias){bs().alias=bs().alias||{};Object.assign(bs().alias,j.alias)}
+      bs().u=t;DB.meta=DB.meta||{};DB.meta.sheetUpdate=j.stamp||todayISO();
+      migrateNames();closeModal();touched();toast('Filled in from the sheet');genShifts(true);render()};
   });
 });
 ACT.importData=()=>pickFile('.json,application/json',txt=>{

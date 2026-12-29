@@ -299,5 +299,7 @@ td.ccash b{color:var(--t-cash-i)}td.cce b{color:var(--t-ce-i)}td.call b{color:va
 .grid.g4{grid-template-columns:repeat(4,1fr)}
 @media(max-width:900px){.grid.g4{grid-template-columns:1fr 1fr}}
 @media(max-width:480px){.grid.g4{grid-template-columns:1fr}}
-tr.daytot td{border-top:1px dashed var(--line);background:var(--brand-soft);font-weight:700}
+tr.daytot td{border-top:1px dashed var(--line);background:#e5e7eb;color:#374151;font-weight:700}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) tr.daytot td{background:#2b3238;color:#e5e7eb}}
+:root[data-theme=green] tr.daytot td,:root[data-theme=blue] tr.daytot td{background:#2b3238;color:#e5e7eb}
 tr.daytot td .wl{display:block;font-weight:400;color:var(--mute);font-size:11px}

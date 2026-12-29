@@ -59,7 +59,7 @@ ACT.saveLists=()=>{
   toast('Saved');render();
 };
 ACT.exportData=()=>{fileDownload(`918-freeman-backup-${todayISO()}.json`,JSON.stringify(DB));toast('Backup downloaded')};
-ACT.loadUpdate=()=>pickFile('.json,application/json',txt=>{
+ACT.loadupdate=()=>pickFile('.json,application/json',txt=>{
   let j;try{j=JSON.parse(txt);if(j.kind!=='sheet-update'||!j.sales)throw 0}catch(e){toast('That is not a sheet-update file','err');return}
   const e=j.shiftsEnd,n=k=>live(k).length;
   openModal(`<h2>Replace entries with the new sheet?</h2><p class="small">This removes every current sales row, expense and lottery entry, plus all shifts up to ${esc(fmtShort(e))}, and loads the new sheet instead: ${j.sales.length} sales rows, ${j.expenses.length} expenses, ${j.shifts.length} shifts, ${j.lottery.length} lottery rows. Anything you typed in the app for those logs will be replaced. Settings, the schedule and the weekly Paid-to-workers boxes are kept. A backup of your current data downloads first.</p><p class="small mute">Now on this device: ${n('sales')} sales, ${n('expenses')} expenses, ${n('shifts')} shifts, ${n('lottery')} lottery.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn danger" data-x="r">Back up and replace</button></div>`,s=>{

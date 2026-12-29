@@ -295,3 +295,9 @@ td.ccash b{color:var(--t-cash-i)}td.cce b{color:var(--t-ce-i)}td.call b{color:va
 .ogweek td.call2{background:var(--t-all);font-weight:800}
 .ogweek tr.wtot td{border-top:2px solid var(--line);font-weight:700}
 .ogweek tfoot td.ccash2,.ogweek tfoot td.cce2,.ogweek tfoot td.call2{font-weight:800}
+
+.grid.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.grid.g4{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.grid.g4{grid-template-columns:1fr}}
+tr.daytot td{border-top:1px dashed var(--line);background:var(--brand-soft);font-weight:700}
+tr.daytot td .wl{display:block;font-weight:400;color:var(--mute);font-size:11px}

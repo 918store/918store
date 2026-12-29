@@ -1,4 +1,4 @@
-const APP_VER='Dec 25 · update 13';
+const APP_VER='Dec 25 · update 14';
 'use strict';
 /* ===== helpers ===== */
 const $=(s,e=document)=>e.querySelector(s);
@@ -43,7 +43,7 @@ function evalExpr(src){
 const isFormula=v=>typeof v==='string'&&/^\s*=|[0-9.)]\s*[+\-*/×÷x]\s*[-0-9.(]/i.test(v.trim())&&evalExpr(v)!=null;
 const num=v=>{if(v===''||v==null)return null;if(typeof v==='number')return isFinite(v)?v:null;const n=Number(String(v).replace(/[$,\s]/g,''));if(isFinite(n))return n;return evalExpr(v)};
 /* account name merges: short/duplicate name -> the one used on the balance sheet */
-const DEFAULT_ALIAS={'PEPSI':'PEPSI COLA','YEMEN CITY+':'YEMEN CITY PLUS / OMEGA','BILLBOARD':'BILL BOARD INC (ICE CREAM)','AZ METRO':'AZ METRO DISTRIBUTORS','ZAC ATTACK':'ZAC ATTACK (WISE)','ASN SNACKS':"ASN SNACKS INC (DRAKE'S)",'KNOCKROE (YOGURT)':'KNOCKROE INC (YOGURT)','COUNTRY DELIGHT':'COUNTRY DELIGHT (MILK)','PASTOR BAKERY':'PASTOR BAKERY (CAKES)','CARIBE':'CARIBE BEVERAGES','BOSS REV':'BOSS REVOLUTION (PHONE CARDS)','DEEJAYS':'DEEJAYS (PHONE ACCESSORIES)','MOHARAM':'SUPPLIES (MOHARAM)',"BAKER'S BEST":"BAKER'S BEST (COOKIES)"};
+const DEFAULT_ALIAS={'BREAD':'BREAD FRENCH BAGUETTE','BX BREAD':'BREAD A1 DELI','ELDORADO':'BENENATI COFFEE','HE HEE':'SLICED BREAD (HE HEE)','BREAD SLICED':'SLICED BREAD (HE HEE)','SOLAR BEV':'SOLAR BEVERAGE','PEPSI':'PEPSI COLA','YEMEN CITY+':'YEMEN CITY PLUS / OMEGA','BILLBOARD':'BILL BOARD INC (ICE CREAM)','AZ METRO':'AZ METRO DISTRIBUTORS','ZAC ATTACK':'ZAC ATTACK (WISE)','ASN SNACKS':"ASN SNACKS INC (DRAKE'S)",'KNOCKROE (YOGURT)':'KNOCKROE INC (YOGURT)','COUNTRY DELIGHT':'COUNTRY DELIGHT (MILK)','PASTOR BAKERY':'PASTOR BAKERY (CAKES)','CARIBE':'CARIBE BEVERAGES','BOSS REV':'BOSS REVOLUTION (PHONE CARDS)','DEEJAYS':'DEEJAYS (PHONE ACCESSORIES)','MOHARAM':'SUPPLIES (MOHARAM)',"BAKER'S BEST":"BAKER'S BEST (COOKIES)"};
 const aliasMap=()=>(DB&&DB.settings&&DB.settings.alias)||DEFAULT_ALIAS;
 const canon=a=>{if(!a)return a;const m=aliasMap();const k=String(a).trim();const up=Object.keys(m).find(x=>x.toUpperCase()===k.toUpperCase());return up?m[up]:a};
 /* Monday-start weeks (Mon-Sun) */

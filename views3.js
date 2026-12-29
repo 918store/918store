@@ -104,7 +104,12 @@ ACT.importData=()=>pickFile('.json,application/json',txt=>{
   openModal(`<h2>Load this file?</h2><p class="small">${j.sales.length} sales rows, ${(j.expenses||[]).length} expenses, ${(j.shifts||[]).length} shifts.</p><div class="actions"><button class="btn" data-x="c">Cancel</button><button class="btn" data-x="m">Merge with current data</button><button class="btn danger" data-x="r">Replace current data</button></div>`,s=>{
     s.querySelector('[data-x=c]').onclick=closeModal;
     s.querySelector('[data-x=m]').onclick=()=>{DB=mergeDb(DB,ensureShape(j));closeModal();touched();toast('Merged');render()};
-    s.querySelector('[data-x=r]').onclick=()=>{DB=ensureShape(j);closeModal();touched();toast('Loaded');render()};
+    s.querySelector('[data-x=r]').onclick=()=>{
+      /* make the loaded file win over anything already synced: newer stamps, and anything not in the file is removed */
+      const old=DB,nj=ensureShape(j),t=Date.now();
+      for(const c of COLL){const ids=new Set((nj[c]||[]).map(r=>r.id));nj[c]=(nj[c]||[]).map(r=>({...r,u:t}));for(const r of (old[c]||[]))if(!r.d&&!ids.has(r.id))nj[c].push({id:r.id,d:1,u:t})}
+      if(nj.settings)nj.settings.u=t;
+      DB=nj;closeModal();touched();toast('Loaded');render()};
   });
 });
 ACT.resetDevice=()=>confirmBox('Remove all data from this device? Anything not yet synced will be lost.',async()=>{await kv.set('db',null);await kv.set('archive',null);DB=null;location.reload()},'Clear');

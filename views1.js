@@ -173,9 +173,10 @@ function logFilter(rows,F,opts={}){
   if(validDate(F.day))return rows.filter(r=>r.date===F.day);
   return rows.filter(r=>(!F.y&&!F.m?true:(r.date?inRange(r.date,F.y,F.m):false))||(!r.date&&F.st==='review')).filter(r=>!F.st?true:F.st==='review'?(r.st&&r.st!=='OK'):F.st==='ok'?r.st==='OK':true).filter(r=>!q||JSON.stringify(Object.values(r)).toLowerCase().includes(q));
 }
+const CASH_ORDER=['ABD','ABD ASSALAM','YASSER','AHMED'];const cashRank=n=>{const i=CASH_ORDER.indexOf((n||'').toUpperCase());return i<0?9:i};
 VIEWS.sales=()=>{
   const F=UI.sales,c=calc();
-  let rows=logFilter(c.sales,F).filter(r=>!F.cashier||r.cashier===F.cashier).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999')||(a.cashier||'').localeCompare(b.cashier||''));
+  let rows=logFilter(c.sales,F).filter(r=>!F.cashier||r.cashier===F.cashier).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999')||cashRank(a.cashier)-cashRank(b.cashier)||(a.cashier||'').localeCompare(b.cashier||''));
   const ok=rows.filter(r=>r.st==='OK');
   const T={cash:sum(ok.map(r=>r.cashSales)),card:sum(ok.map(r=>r.card)),ebt:sum(ok.map(r=>r.ebt)),un:sum(ok.map(r=>r.un)),chg:sum(ok.map(r=>r.charge))};
   let cohT=sum(ok.map(r=>r.cash)),paidT=0;

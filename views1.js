@@ -135,7 +135,7 @@ VIEWS.today=()=>{
 };
 
 /* ===== SALES ===== */
-function weekRowsHtml(show,rowFn,totFn,span=1,wsFn,dayFn){
+function weekRowsHtml(show,rowFn,totFn,span=1,wsFn,dayFn,newestFirst){
   /* weeks stay newest-first; inside each week the days run in calendar order (first day of the week to last) */
   const startOf=wsFn||weekStart;
   const gap=n=>`<tr class="gap"><td colspan="${span}" style="height:${n*15}px"></td></tr>`;
@@ -143,7 +143,7 @@ function weekRowsHtml(show,rowFn,totFn,span=1,wsFn,dayFn){
   for(const r of show){const w=validDate(r.date)?startOf(r.date):'';if(!(w in idx)){idx[w]=groups.length;groups.push({w,rows:[]})}groups[idx[w]].rows.push(r)}
   let out='';
   for(const g of groups){
-    const rows=g.w?g.rows.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0):g.rows;
+    const rows=g.w?g.rows.slice().sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:0)*(newestFirst?-1:1)):g.rows;
     let last=null;
     let dr=[];
     for(const r of rows){if(last!==null&&r.date!==last){if(dayFn)out+=dayFn(last,dr);dr=[];out+=gap(1)}last=r.date;dr.push(r);out+=rowFn(r)}
@@ -225,7 +225,7 @@ VIEWS.expenses=()=>{
   let rows=logFilter(c.exps,F).filter(r=>!F.acct||r.account===F.acct).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'));
   const ok=rows.filter(r=>r.st==='OK');const show=rows.slice(0,F.lim);const anyBad=show.some(r=>r.st!=='OK');
   return head+filt+`<div class="grid g3" style="margin-bottom:12px"><div class="kpi"><div class="l">Logged total (OK)</div><div class="v">${fm(r2(sum(ok.map(r=>r.amount))))}</div><div class="s">${ok.length} purchases</div></div><div class="kpi"><div class="l">Paid from register</div><div class="v">${fm(r2(sum(ok.filter(r=>r.paid==='Cash Register').map(r=>r.amount))))}</div></div><div class="kpi"><div class="l">Needs review</div><div class="v">${rows.filter(r=>r.st&&r.st!=='OK').length}</div></div></div>
-  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Account</th><th class="n">Amount</th><th class="hm">Paid with</th><th class="hm">Cashier</th>${anyBad?'<th>Status</th>':''}<th class="hm">Notes</th></tr></thead><tbody>${weekRowsHtml(show,r=>`<tr class="click ${r.st!=='OK'?'miss':''}" data-act="edit" data-coll="expenses" data-id="${r.id}"><td>${esc(fmtShort(r.date)||'—')}</td><td>${esc(r.account||'—')}</td><td class="n"><b>${fm(r.amount)}</b></td><td class="hm">${esc(r.paid||'')}</td><td class="hm">${esc(r.cashier||'')}</td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}<td class="wrap small mute hm">${esc(r.note||'')}</td></tr>`,w=>{const g=c.exps.filter(r=>r.st==='OK'&&validDate(r.date)&&weekStart(r.date)===w&&(!F.acct||r.account===F.acct));if(!g.length)return'';return wkRow(w,`<td class="n">${fm(r2(sum(g.map(r=>r.amount))))}</td><td colspan="${anyBad?4:3}" class="small hm">Paid from register: ${fm(r2(sum(g.filter(r=>r.paid==='Cash Register').map(r=>r.amount))))}</td>`,2,['Total spent'])})}</tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="exp">Show more (${rows.length-show.length} left)</button></div>`:''}`:empty('No expenses match these filters.')}
+  ${rows.length?`<div class="tw"><table class="sticky1"><thead><tr><th>Date</th><th>Account</th><th class="n">Amount</th><th class="hm">Paid with</th><th class="hm">Cashier</th>${anyBad?'<th>Status</th>':''}<th class="hm">Notes</th></tr></thead><tbody>${weekRowsHtml(show,r=>`<tr class="click ${r.st!=='OK'?'miss':''}" data-act="edit" data-coll="expenses" data-id="${r.id}"><td>${esc(fmtShort(r.date)||'—')}</td><td>${esc(r.account||'—')}</td><td class="n"><b>${fm(r.amount)}</b></td><td class="hm">${esc(r.paid||'')}</td><td class="hm">${esc(r.cashier||'')}</td>${anyBad?`<td>${statusPill(r.st)}</td>`:''}<td class="wrap small mute hm">${esc(r.note||'')}</td></tr>`,w=>{const g=c.exps.filter(r=>r.st==='OK'&&validDate(r.date)&&weekStart(r.date)===w&&(!F.acct||r.account===F.acct));if(!g.length)return'';return wkRow(w,`<td class="n">${fm(r2(sum(g.map(r=>r.amount))))}</td><td colspan="${anyBad?4:3}" class="small hm">Paid from register: ${fm(r2(sum(g.filter(r=>r.paid==='Cash Register').map(r=>r.amount))))}</td>`,2,['Total spent'])},1,undefined,undefined,true)}</tbody></table></div>${rows.length>show.length?`<div class="actions" style="justify-content:center"><button class="btn" data-act="more_rows" data-k="exp">Show more (${rows.length-show.length} left)</button></div>`:''}`:empty('No expenses match these filters.')}
   <div class="small mute" style="margin:10px 2px">2026 totals before December come from your original monthly records and appear in “Review by account” and the Balance sheet. Individual purchases from December on are in this log.</div>${fab('expenses')}`;
 };
 ACT.expmode=d=>{UI.exp.mode=d.m;render()};
@@ -268,6 +268,14 @@ function migrateNames(){
   for(const r of [...DB.schedule])if(!r.d&&EMP_RENAME[r.emp]){const nid=`sch-${EMP_RENAME[r.emp]}-${r.dow}`;remove('schedule',r.id);if(!DB.schedule.some(x=>x.id===nid&&!x.d))DB.schedule.push({...r,id:nid,emp:EMP_RENAME[r.emp],u:Date.now()});n++}
   if(!bs().zelleAdded){const pw=bs().paidWith;if(Array.isArray(pw)&&!pw.includes('Zelle')){const i=pw.indexOf('ACH');pw.splice(i>=0?i+1:pw.length,0,'Zelle')}bs().zelleAdded=1;if(bs().zelleLimit==null)bs().zelleLimit=10000;bs().u=Date.now();n++}
   if(!bs().cashAcctSeed){if(!Array.isArray(bs().cashAccounts)||!bs().cashAccounts.length){const want=['BREAD','BX BREAD','FRUITS','HALAL CHICKEN','COUNTRY DELIGHT (MILK)','PASTOR BAKERY (CAKES)','POLAND SPRING','SUPPLIES (MOHARAM)','FRITO LAYS','OTHER'];const have=new Set((bs().accounts||[]).map(canon));bs().cashAccounts=want.filter(a=>have.has(a))}bs().cashAcctSeed=1;bs().u=Date.now();n++}
+  /* update 24: the sheet-only replace tombstoned auto shifts for days after the sheet ends; bring those days' scheduled shifts back (once) */
+  if(!bs().autoFix24&&live("schedule").length){const sch=live('schedule'),t=Date.now(),today=todayISO();let made=0;
+    for(let d='2026-12-29';d<=today;d=addDays(d,1)){const dw=dObj(d).getDay();
+      for(const r of sch){if(r.dow!==dw)continue;const id=`sch-${r.emp}-${d}`;const ex=DB.shifts.find(x=>x.id===id);
+        if(ex&&!ex.d)continue;if(live('shifts').some(x=>x.emp===r.emp&&x.date===d))continue;
+        const rec={id,date:d,emp:r.emp,in:r.in,out:r.out,rate:r.rate,ded:0,hrs:null,note:'',auto:1,u:t};
+        if(ex){delete ex.d;Object.assign(ex,rec)}else DB.shifts.push(rec);made++}}
+    bs().autoFix24=1;bs().u=t;n+=made+1}
   if(!bs().acctFix13){const add={'BREAD':'BREAD FRENCH BAGUETTE','BX BREAD':'BREAD A1 DELI','ELDORADO':'BENENATI COFFEE','HE HEE':'SLICED BREAD (HE HEE)','BREAD SLICED':'SLICED BREAD (HE HEE)','SOLAR BEV':'SOLAR BEVERAGE'};if(bs().alias)Object.assign(bs().alias,add);const fix=l=>Array.isArray(l)?[...new Set(l.map(canon))]:l;bs().accounts=fix(bs().accounts||[]);for(const a of ['INCENSE','SOLAR BEVERAGE'])if(!bs().accounts.includes(a))bs().accounts.push(a);if(Array.isArray(bs().cashAccounts))bs().cashAccounts=fix(bs().cashAccounts);bs().acctFix13=1;bs().u=Date.now();n++}
   const em=bs().employees;if(em.some(x=>EMP_RENAME[x])||new Set(em).size<em.length){bs().employees=[...new Set(em.map(canonEmp))];bs().u=Date.now();n++}
   return n;

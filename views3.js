@@ -90,7 +90,7 @@ ACT.loadupdate=()=>pickFile('.json,application/json',txt=>{
     s.querySelector('[data-x=r]').onclick=()=>go(false);
     const go=full=>{
       fileDownload(`918-freeman-backup-before-${full?'sheet-replace':'merge'}-${todayISO()}.json`,JSON.stringify(DB));
-      if(full)for(const c of ['sales','expenses','shifts','lottery']){P.tomb[c]=live(c).map(r=>r.id);P.add[c]=j[c].slice()}
+      if(full)for(const c of ['sales','expenses','shifts','lottery']){P.tomb[c]=live(c).filter(r=>!(c==='shifts'&&r.auto&&r.date>(e||'0'))).map(r=>r.id);P.add[c]=j[c].slice()}
       for(const c of ['sales','expenses','shifts','lottery']){
         const dead=new Set(P.tomb[c]);DB[c]=DB[c].map(r=>dead.has(r.id)&&!r.d?{id:r.id,d:1,u:t}:r);
         for(const r of P.add[c]){const x={...r,u:t};const i=DB[c].findIndex(y=>y.id===x.id);if(i>=0)DB[c][i]=x;else DB[c].push(x)}}

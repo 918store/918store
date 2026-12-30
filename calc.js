@@ -54,7 +54,12 @@ function calc(){
   const day={};  // date -> totals of OK rows
   for(const s of sales)if(s.st==='OK'){const d=day[s.date]||(day[s.date]={cash:0,card:0,ebt:0,un:0,n:0,cashiers:[]});d.cash+=s.cashSales;d.card+=s.card||0;d.ebt+=s.ebt||0;d.un+=s.un||0;d.n++;d.cashiers.push(s.cashier)}
   for(const k in day){const d=day[k];d.cash=r2(d.cash);d.card=r2(d.card);d.ebt=r2(d.ebt);d.un=r2(d.un);d.total=r2(d.cash+d.card+d.ebt+d.un)}
-  const shifts=live('shifts').map(s=>{const st=shiftStatus(s);const h=shiftHours(s);const g=isNum(h)&&isNum(s.rate)?r2(h*s.rate):null;const payout=g==null?null:r2(g-(s.ded||0));return {...s,st,h,gross:g,payout,adv:payout!=null&&payout<0,counted:counted(st)}});
+  /* a payroll cash-out typed on the sales tab joins that person's real shift for the day; it only stands as its own row when they have no shift that day */
+  const rawSh=live('shifts'),hostKey=r=>canonEmp(r.emp)+'|'+r.date,hosts={};
+  for(const r of rawSh)if(!String(r.id).startsWith('co-')){const k=hostKey(r);if(!hosts[k]||(!(hosts[k].hrs>0||hosts[k].in)&&(r.hrs>0||r.in)))hosts[k]=r}
+  const foldIn={};
+  for(const r of rawSh)if(String(r.id).startsWith('co-')&&hosts[hostKey(r)]){const h=hosts[hostKey(r)].id,f=foldIn[h]||(foldIn[h]={a:0,c:''});f.a+=(r.ded||0);f.c=f.c||r.cashier||''}
+  const shifts=rawSh.filter(r=>!(String(r.id).startsWith('co-')&&hosts[hostKey(r)])).map(s0=>{const f=foldIn[s0.id],s=f?{...s0,ded:r2((s0.ded||0)+f.a),dmode:'Cash Register',cashier:s0.cashier||f.c||undefined,regFold:f.a}:s0;const st=shiftStatus(s);const h=shiftHours(s);const g=isNum(h)&&isNum(s.rate)?r2(h*s.rate):null;const payout=g==null?null:r2(g-(s.ded||0));return {...s,st,h,gross:g,payout,adv:payout!=null&&payout<0,counted:counted(st)}});
   const clos=live('closeouts').map(c=>{const cnt=live('closeouts').filter(x=>x.date===c.date).length;let st='';if(c.date||c.cash!=null||c.card!=null||c.ebt!=null){st=(!validDate(c.date)||![c.cash,c.card,c.ebt].every(isNum))?'Missing date or total':cnt>1?'Duplicate date':'OK'}return {...c,st}});
   C={exps,sales,day,shifts,clos,rate};
   return C;
